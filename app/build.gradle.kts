@@ -52,7 +52,8 @@ android {
         create("release") {
             val storePath = keystoreProperties.getProperty("storeFile")
             if (!storePath.isNullOrBlank()) {
-                val f = file(storePath)
+                // Resolve from the project root: CI writes a relative storeFile next to keystore.properties.
+                val f = rootProject.file(storePath)
                 if (f.exists()) {
                     storeFile = f
                     storePassword = keystoreProperties.getProperty("storePassword")
@@ -71,7 +72,7 @@ android {
         release {
             isDebuggable = false
             val storePath = keystoreProperties.getProperty("storeFile")
-            val hasValidKeystore = !storePath.isNullOrBlank() && file(storePath).exists()
+            val hasValidKeystore = !storePath.isNullOrBlank() && rootProject.file(storePath).exists()
             if (hasValidKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             }

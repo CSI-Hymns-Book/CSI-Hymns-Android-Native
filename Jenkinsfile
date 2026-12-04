@@ -283,8 +283,9 @@ pipeline {
                 notifyTelegram('failure')
             }
         }
-        // Always: wipe secrets/workspace after notify.
-        always {
+        // Cleanup runs after every other post condition (always runs *before* success/failure),
+        // so notifications still have the workspace and its ci/ scripts. Wipe secrets last.
+        cleanup {
             sh '''
             rm -f release-keystore.jks
             rm -f keystore.properties
