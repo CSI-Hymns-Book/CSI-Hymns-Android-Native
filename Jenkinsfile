@@ -16,8 +16,8 @@ pipeline {
 
         choice(
             name: 'BRANCH',
-            choices: ['main', 'dev'],
-            description: 'Git branch (CI runs only for main and dev)'
+            choices: ['dev', 'main'],
+            description: 'Git branch to build (dev = testing, main = release)'
         )
 
         booleanParam(
@@ -28,14 +28,20 @@ pipeline {
 
         choice(
             name: 'PLAY_TRACK',
-            choices: ['open', 'production'],
-            description: 'Play track — open = Open Testing (beta), production = Production (draft upload)'
+            choices: ['beta', 'internal', 'alpha', 'production'],
+            description: 'Play track: beta = Open testing, alpha = Closed testing, internal = Internal testing, production = Production (uploaded as a draft)'
         )
 
         booleanParam(
             name: 'CONFIRM_PRODUCTION',
             defaultValue: false,
             description: 'Required when PLAY_TRACK=production'
+        )
+
+        booleanParam(
+            name: 'SEND_TO_TELEGRAM',
+            defaultValue: true,
+            description: 'Attach the APK to the Telegram build report'
         )
     }
 
@@ -44,15 +50,17 @@ pipeline {
         ANDROID_HOME = '/Users/reyzie29/Library/Android/sdk'
         ANDROID_SDK_ROOT = '/Users/reyzie29/Library/Android/sdk'
         KEYSTORE_FILE = 'release-keystore.jks'
-        DEPLOY_STATUS = 'skipped'
-        BUILD_STATUS = 'unknown'
-        PLAY_TRACK_LABEL = "${params.PLAY_TRACK}"
+        // Play upload key fingerprint (Play Console > App integrity). Verify Signing fails on any other signer.
+        EXPECTED_SIGNER_SHA256 = 'a99eb97ec2cbd5d6d62daa5a456885f562a899e3411b1c3979fcdd0a2be1228c'
+        // Values that change during the build (status, deploy result, artifact paths) must NOT be declared
+        // here: Jenkins ignores later env.X assignments for variables declared in this block.
     }
 
     stages {
 
         stage('Checkout') {
             steps {
+                script { env.CURRENT_STAGE = 'Checkout' }
                 checkout([
                     $class: 'GitSCM',
                     branches: [[name: "*/${params.BRANCH}"]],
@@ -65,6 +73,7 @@ pipeline {
 
         stage('Collect Metadata') {
             steps {
+                script { env.CURRENT_STAGE = 'Collect Metadata' }
                 script {
                     sh "BRANCH='${params.BRANCH}' bash ci/collect_metadata.sh ci/build_metadata.env"
                     loadDotenv('ci/build_metadata.env')
@@ -79,6 +88,7 @@ pipeline {
 
         stage('Read Changelog') {
             steps {
+                script { env.CURRENT_STAGE = 'Read Changelog' }
                 script {
                     sh 'python3 ci/read_changelog.py > /dev/null'
                     loadDotenv('ci/changelog.env')
@@ -89,6 +99,7 @@ pipeline {
 
         stage('Inject Signing') {
             steps {
+                script { env.CURRENT_STAGE = 'Inject Signing' }
                 withCredentials([
                     file(
                         credentialsId: 'android-keystore',
@@ -122,24 +133,28 @@ pipeline {
 
         stage('Clean') {
             steps {
+                script { env.CURRENT_STAGE = 'Clean' }
                 sh './gradlew clean --no-daemon'
             }
         }
 
         stage('Build APK') {
             steps {
+                script { env.CURRENT_STAGE = 'Build APK' }
                 sh './gradlew assembleRelease --no-daemon'
             }
         }
 
         stage('Build AAB') {
             steps {
+                script { env.CURRENT_STAGE = 'Build AAB' }
                 sh './gradlew bundleRelease --no-daemon'
             }
         }
 
         stage('Verify Signing') {
             steps {
+                script { env.CURRENT_STAGE = 'Verify Signing' }
                 sh '''
                 set -e
                 APK="$(find app/build/outputs/apk/release -name '*.apk' -type f | head -1)"
@@ -157,7 +172,13 @@ pipeline {
                 fi
 
                 # APK Signature Scheme v2/v3 — use apksigner, not jarsigner.
-                "$APKSIGNER" verify --print-certs "$APK"
+                "$APKSIGNER" verify --print-certs "$APK" | tee apksigner.txt
+                SIGNER="$(grep -m1 'Signer #1 certificate SHA-256 digest' apksigner.txt | awk '{print $NF}')"
+                rm -f apksigner.txt
+                if [ "$SIGNER" != "$EXPECTED_SIGNER_SHA256" ]; then
+                    echo "APK signer $SIGNER does not match the Play upload key $EXPECTED_SIGNER_SHA256"
+                    exit 1
+                fi
                 # AAB uses JAR signing; jarsigner is appropriate here.
                 jarsigner -verify "$AAB"
                 '''
@@ -166,6 +187,7 @@ pipeline {
 
         stage('Resolve Artifacts') {
             steps {
+                script { env.CURRENT_STAGE = 'Resolve Artifacts' }
                 script {
                     env.APK_PATH = sh(
                         script: 'find app/build/outputs/apk/release -name "*.apk" -type f | head -1',
@@ -192,6 +214,7 @@ pipeline {
 
         stage('Archive') {
             steps {
+                script { env.CURRENT_STAGE = 'Archive' }
                 script {
                     def patterns = [
                         'app/build/outputs/**/*.apk',
@@ -226,12 +249,13 @@ pipeline {
                 expression { return params.DEPLOY_PLAY }
             }
             steps {
+                script { env.CURRENT_STAGE = 'Deploy to Google Play' }
                 script {
                     if (params.PLAY_TRACK == 'production' && !params.CONFIRM_PRODUCTION) {
                         error('Production upload requires CONFIRM_PRODUCTION=true')
                     }
 
-                    def fastlaneTrack = params.PLAY_TRACK == 'production' ? 'production' : 'beta'
+                    def fastlaneTrack = params.PLAY_TRACK
                     env.PLAY_TRACK_LABEL = params.PLAY_TRACK
 
                     try {
@@ -277,10 +301,16 @@ pipeline {
                 notifyTelegram('failure')
             }
         }
+        unstable {
+            script {
+                notifySlack('failure')
+                notifyTelegram('unstable')
+            }
+        }
         aborted {
             script {
                 notifySlack('failure')
-                notifyTelegram('failure')
+                notifyTelegram('aborted')
             }
         }
         // Cleanup runs after every other post condition (always runs *before* success/failure),
@@ -390,14 +420,14 @@ def setKnownEnv(String key, String value) {
 }
 
 def notifySlack(String status) {
-    env.BUILD_STATUS = status
-
     try {
         withCredentials([
             string(credentialsId: 'slack-bot-token', variable: 'SLACK_BOT_TOKEN'),
             string(credentialsId: 'slack-build-channel', variable: 'SLACK_CHANNEL')
         ]) {
-            sh 'python3 ci/notify_slack.py'
+            withEnv(notifyEnv(status)) {
+                sh 'python3 ci/notify_slack.py'
+            }
         }
     } catch (Exception slackError) {
         echo "Slack notification failed: ${slackError}"
@@ -405,16 +435,43 @@ def notifySlack(String status) {
 }
 
 def notifyTelegram(String status) {
-    env.BUILD_STATUS = status
-
     try {
         withCredentials([
             string(credentialsId: 'telegram-bot-token', variable: 'TELEGRAM_BOT_TOKEN'),
             string(credentialsId: 'telegram-chat-id', variable: 'TELEGRAM_CHAT_ID')
         ]) {
-            sh 'python3 ci/notify_telegram.py'
+            withEnv(notifyEnv(status)) {
+                sh 'python3 ci/notify_telegram.py'
+            }
         }
     } catch (Exception telegramError) {
         echo "Telegram notification failed: ${telegramError}"
     }
+}
+
+/** Build-result values for the notification scripts, passed per call (see environment{} note). */
+def notifyEnv(String status) {
+    def deployStatus = env.DEPLOY_STATUS ?: 'skipped'
+    def playResult = 'skipped (DEPLOY_PLAY off)'
+    if (deployStatus == 'deployed') {
+        playResult = "uploaded to ${params.PLAY_TRACK}" + (params.PLAY_TRACK == 'production' ? ' (draft)' : '')
+    } else if (deployStatus == 'failed') {
+        playResult = 'upload failed'
+    }
+    def apk = env.APK_PATH ?: ''
+    def androidResult = apk ? "built ${env.VERSION_NAME} (${env.VERSION_CODE}), signed with the Play upload key" : 'not built'
+    return [
+        "BUILD_STATUS=${status}",
+        "DEPLOY_STATUS=${deployStatus}",
+        "PLAY_TRACK_LABEL=${params.PLAY_TRACK}",
+        "APP_NAME=CSI Hymns Book (Android)",
+        "BUILD_CODE=${env.VERSION_CODE ?: ''}",
+        "BRANCH=${params.BRANCH}",
+        "FAILED_STAGE=${status == 'success' ? '' : (env.CURRENT_STAGE ?: '')}",
+        "ANDROID_RESULT=${androidResult}",
+        "PLAY_RESULT=${playResult}",
+        "CHANGELOG=${env.CHANGELOG_CHANGES ?: ''}",
+        "ATTACH_FILES=${status == 'success' ? apk : ''}",
+        "SEND_FILES=${params.SEND_TO_TELEGRAM}",
+    ]
 }

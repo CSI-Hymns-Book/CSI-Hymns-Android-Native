@@ -1,176 +1,167 @@
 #!/usr/bin/env python3
-"""Send Telegram notifications — distinct success vs failure messages."""
+"""Send a Jenkins build report to Telegram, with the built files attached.
+
+Shared by every app pipeline (CSI Hymns Android/iOS, YKC One, SXG Companion).
+Everything comes from environment variables that the Jenkinsfile passes with
+withEnv([...]) for this one call. Do not rely on the Jenkinsfile `environment {}`
+block for values that change during the build: Jenkins does not let
+`env.X = ...` override a variable declared there.
+
+Required:
+  TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   (from Jenkins credentials)
+  BUILD_STATUS                           success | failure | unstable | aborted
+Optional:
+  APP_NAME, VERSION_NAME, BUILD_CODE, BRANCH, GIT_COMMIT, BUILD_NUMBER, BUILD_URL,
+  FAILED_STAGE, FAILURE_REASON,
+  ANDROID_RESULT, IOS_RESULT, PLAY_RESULT, APPSTORE_RESULT   (free text, one line each)
+  CHANGELOG                              (literal \n allowed)
+  ATTACH_FILES                           newline- or ';'-separated paths to send
+  SEND_FILES                             "false" to skip attachments
+"""
+from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import sys
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
-from typing import Optional
 
-# Bot API sendDocument limit (bots): 50 MiB.
-TELEGRAM_DOCUMENT_MAX_BYTES = 50 * 1024 * 1024
+# Bot API upload limit is 50 MB; keep a margin for the multipart overhead.
+TELEGRAM_MAX_UPLOAD_BYTES = 49 * 1024 * 1024
+MESSAGE_LIMIT = 4000
+HTTP_TIMEOUT_SECONDS = 300
+
+STATUS_HEADLINE = {
+    "success": "✅ Build succeeded",
+    "unstable": "⚠️ Build finished with warnings",
+    "failure": "❌ Build failed",
+    "aborted": "⏹ Build stopped",
+}
 
 
-def require_env(name: str) -> str:
-    value = os.environ.get(name)
-    if not value:
-        print(f"Missing required env var: {name}", file=sys.stderr)
-        sys.exit(1)
-    return value
+def env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
 
 
-def telegram_api(
-    token: str,
-    method: str,
-    payload: Optional[dict] = None,
-) -> dict:
-    url = f"https://api.telegram.org/bot{token}/{method}"
-    data = None
-    headers = {}
-    if payload is not None:
-        data = json.dumps(payload).encode("utf-8")
-        headers["Content-Type"] = "application/json"
+def api_url(token: str, method: str) -> str:
+    return f"https://api.telegram.org/bot{token}/{method}"
 
-    request = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    with urllib.request.urlopen(request, timeout=120) as response:
+
+def post_json(token: str, method: str, payload: dict) -> None:
+    request = urllib.request.Request(
+        api_url(token, method),
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
         body = json.loads(response.read().decode("utf-8"))
     if not body.get("ok"):
-        raise RuntimeError(f"Telegram API {method} failed: {body.get('description', body)}")
-    return body
+        raise RuntimeError(f"Telegram {method} failed: {body.get('description')}")
 
 
-def send_document(token: str, chat_id: str, file_path: Path, caption: str) -> None:
-    import subprocess
-
-    size = file_path.stat().st_size
-    if size > TELEGRAM_DOCUMENT_MAX_BYTES:
-        print(
-            f"Skipping Telegram upload for {file_path.name}: "
-            f"{size} bytes exceeds {TELEGRAM_DOCUMENT_MAX_BYTES}-byte Bot API limit",
-            file=sys.stderr,
-        )
-        return
-
-    result = subprocess.run(
-        [
-            "curl",
-            "-sS",
-            "-F",
-            f"chat_id={chat_id}",
-            "-F",
-            f"document=@{file_path}",
-            "-F",
-            f"caption={caption}",
-            f"https://api.telegram.org/bot{token}/sendDocument",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+def send_document(token: str, chat_id: str, path: Path, caption: str) -> None:
+    boundary = uuid.uuid4().hex
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    head = (
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat_id}\r\n"
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n{caption}\r\n"
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{path.name}\"\r\n"
+        f"Content-Type: {mime}\r\n\r\n"
+    ).encode("utf-8")
+    tail = f"\r\n--{boundary}--\r\n".encode("utf-8")
+    request = urllib.request.Request(
+        api_url(token, "sendDocument"),
+        data=head + path.read_bytes() + tail,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
-    body = json.loads(result.stdout or "{}")
+    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
+        body = json.loads(response.read().decode("utf-8"))
     if not body.get("ok"):
-        raise RuntimeError(f"Telegram document upload failed for {file_path}: {body.get('description', body)}")
+        raise RuntimeError(f"Telegram sendDocument failed: {body.get('description')}")
 
 
-def build_success_message(deploy_status: str) -> str:
-    version = os.environ.get("VERSION_NAME", "unknown")
-    version_code = os.environ.get("VERSION_CODE", "unknown")
-    branch = os.environ.get("BRANCH", "unknown")
-    build_number = os.environ.get("BUILD_NUMBER", "unknown")
-    changelog_title = os.environ.get("CHANGELOG_TITLE", "")
-    changelog_date = os.environ.get("CHANGELOG_DATE", "")
-    changelog_changes = os.environ.get("CHANGELOG_CHANGES", "").replace("\\n", "\n")
-    build_url = os.environ.get("BUILD_URL", "")
-    github_url = os.environ.get("GITHUB_COMMIT_URL", "")
+def build_message(status: str) -> str:
+    app = env("APP_NAME", "App")
+    lines = [f"{STATUS_HEADLINE.get(status, '❔ Build ' + status)} · {app}"]
 
-    if deploy_status == "deployed":
-        deploy_line = f"Deployed to Play ({os.environ.get('PLAY_TRACK_LABEL', 'open')})"
-    elif deploy_status == "skipped":
-        deploy_line = "Play upload skipped"
-    elif deploy_status == "failed":
-        deploy_line = "Play upload FAILED"
-    else:
-        deploy_line = deploy_status
+    version = env("VERSION_NAME")
+    code = env("BUILD_CODE")
+    if version or code:
+        lines.append(f"Version: {version or '?'}" + (f" ({code})" if code else ""))
+    branch, commit = env("BRANCH"), env("GIT_COMMIT")[:7]
+    if branch or commit:
+        lines.append(f"Branch: {branch or '?'}" + (f" @ {commit}" if commit else ""))
+    if env("BUILD_NUMBER"):
+        lines.append(f"Jenkins: #{env('BUILD_NUMBER')}")
 
-    lines = [
-        "✅ CSI Hymns Android — SUCCESS",
-        f"Version: {version} ({version_code})",
-        f"Branch: {branch} · Build #{build_number}",
-        deploy_line,
-    ]
-
-    if changelog_title:
-        lines.append(f"\n{changelog_title} ({changelog_date})")
-        if len(changelog_changes) > 1200:
-            changelog_changes = changelog_changes[:1200] + "…"
-        lines.append(changelog_changes)
-
-    if build_url:
-        lines.append(f"\nJenkins: {build_url}")
-    if github_url:
-        lines.append(f"GitHub: {github_url}")
-
-    return "\n".join(lines)
-
-
-def build_failure_message() -> str:
-    version = os.environ.get("VERSION_NAME", "unknown")
-    version_code = os.environ.get("VERSION_CODE", "unknown")
-    branch = os.environ.get("BRANCH", "unknown")
-    build_number = os.environ.get("BUILD_NUMBER", "unknown")
-    git_commit = os.environ.get("GIT_COMMIT", "unknown")
-    build_url = os.environ.get("BUILD_URL", "")
-    failed_stage = os.environ.get("FAILED_STAGE", "")
-
-    lines = [
-        "❌ CSI Hymns Android — BUILD FAILED",
-        f"Version: {version} ({version_code})",
-        f"Branch: {branch} · Build #{build_number}",
-        f"Commit: {git_commit}",
-    ]
-    if failed_stage:
-        lines.append(f"Failed stage: {failed_stage}")
-    if build_url:
-        lines.append(f"\nJenkins: {build_url}")
-
-    return "\n".join(lines)
-
-
-def main() -> None:
-    token = require_env("TELEGRAM_BOT_TOKEN")
-    chat_id = require_env("TELEGRAM_CHAT_ID")
-    status = os.environ.get("BUILD_STATUS", "unknown")
-    deploy_status = os.environ.get("DEPLOY_STATUS", "skipped")
-
-    if status == "success":
-        message = build_success_message(deploy_status)
-    else:
-        message = build_failure_message()
-
-    if len(message) > 4096:
-        message = message[:4093] + "…"
-
-    telegram_api(token, "sendMessage", {"chat_id": chat_id, "text": message})
+    for label, var in (
+        ("Android", "ANDROID_RESULT"),
+        ("iOS", "IOS_RESULT"),
+        ("Google Play", "PLAY_RESULT"),
+        ("App Store", "APPSTORE_RESULT"),
+    ):
+        if env(var):
+            lines.append(f"{label}: {env(var)}")
 
     if status != "success":
-        return
+        if env("FAILED_STAGE"):
+            lines.append(f"Failed at: {env('FAILED_STAGE')}")
+        if env("FAILURE_REASON"):
+            lines.append(f"Reason: {env('FAILURE_REASON')}")
 
-    version = os.environ.get("VERSION_NAME", "release")
-    apk_path = os.environ.get("APK_PATH", "")
-    aab_path = os.environ.get("AAB_PATH", "")
+    changelog = env("CHANGELOG").replace("\\n", "\n")
+    if changelog and status == "success":
+        lines += ["", "What's new:", changelog]
 
-    if apk_path and Path(apk_path).is_file():
-        send_document(token, chat_id, Path(apk_path), f"CSI Hymns APK {version}")
+    if env("BUILD_URL"):
+        lines += ["", f"Log: {env('BUILD_URL')}console"]
+    return "\n".join(lines)[:MESSAGE_LIMIT]
 
-    if aab_path and Path(aab_path).is_file():
-        send_document(token, chat_id, Path(aab_path), f"CSI Hymns AAB {version}")
+
+def attachment_paths() -> list[Path]:
+    raw = env("ATTACH_FILES").replace(";", "\n")
+    return [Path(p.strip()) for p in raw.splitlines() if p.strip()]
+
+
+def main() -> int:
+    token = env("TELEGRAM_BOT_TOKEN")
+    chat_id = env("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        print("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID missing; skipping Telegram.", file=sys.stderr)
+        return 1
+
+    status = env("BUILD_STATUS", "failure").lower()
+    post_json(token, "sendMessage", {"chat_id": chat_id, "text": build_message(status)})
+
+    if env("SEND_FILES", "true").lower() == "false":
+        return 0
+
+    notes = []
+    for path in attachment_paths():
+        if not path.is_file():
+            notes.append(f"Missing file, not sent: {path.name}")
+            continue
+        size = path.stat().st_size
+        if size > TELEGRAM_MAX_UPLOAD_BYTES:
+            notes.append(f"{path.name} is {size / 1048576:.0f} MB, over Telegram's 50 MB bot limit; it is saved in Jenkins.")
+            continue
+        try:
+            send_document(token, chat_id, path, f"{env('APP_NAME', 'App')} {env('VERSION_NAME')} · {path.name}")
+        except (urllib.error.URLError, RuntimeError, OSError) as error:
+            notes.append(f"Could not send {path.name}: {error}")
+
+    if notes:
+        post_json(token, "sendMessage", {"chat_id": chat_id, "text": "\n".join(notes)[:MESSAGE_LIMIT]})
+        print("\n".join(notes), file=sys.stderr)
+    return 0
 
 
 if __name__ == "__main__":
     try:
-        main()
-    except (urllib.error.URLError, RuntimeError, json.JSONDecodeError, OSError) as exc:
-        print(f"Telegram notification failed: {exc}", file=sys.stderr)
+        sys.exit(main())
+    except (urllib.error.URLError, RuntimeError, OSError) as error:
+        print(f"Telegram notification failed: {error}", file=sys.stderr)
         sys.exit(1)
