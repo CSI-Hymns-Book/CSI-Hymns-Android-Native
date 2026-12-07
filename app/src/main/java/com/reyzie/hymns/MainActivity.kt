@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
             val isAmoledBlack by settingsViewModel.isAmoledBlack.collectAsState()
             val themeColor by settingsViewModel.themeColor.collectAsState()
             val isChristmasMode by settingsViewModel.isChristmasMode.collectAsState()
+            val seasonDay by settingsViewModel.seasonDay.collectAsState()
             val christmasEffects by settingsViewModel.christmasEffects.collectAsState()
             val christmasEasterEggs by settingsViewModel.christmasEasterEggs.collectAsState()
             val christmasSecretsFound by settingsViewModel.christmasSecretsFound.collectAsState()
@@ -124,7 +125,8 @@ class MainActivity : ComponentActivity() {
                 amoledBlack = isAmoledBlack,
                 seedColor = Color(themeColor),
                 dynamicColor = false,
-                isChristmasMode = isChristmasMode
+                isChristmasMode = isChristmasMode,
+                seasonDay = seasonDay
             ) {
                 val christmasAmbience = rememberChristmasAmbienceController(
                     level = christmasEffects,
@@ -155,6 +157,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        val seasonSettings: SettingsViewModel by viewModels()
+        seasonSettings.refreshSeasonDate()
         maybeRequestNotificationPermissionOnSecondLaunch()
     }
 

@@ -181,7 +181,6 @@ fun MainScreen(
     val isMangaloreHymnsEnabled = remoteConfig.isMangaloreHymnsEnabled == true
     var activeSection by rememberSaveable { mutableStateOf<AppSection?>(null) }
     var initialRoute by rememberSaveable { mutableStateOf(Screen.Hymns.route) }
-    val effectiveSection = if (isMangaloreHymnsEnabled) (activeSection ?: AppSection.CSI) else AppSection.CSI
 
     val adminEmailsString = remoteConfig.adminEmails ?: "reynoldclare02@gmail.com,admin@reyzie.com"
     val adminEmails = remember(adminEmailsString) {
@@ -198,6 +197,12 @@ fun MainScreen(
         ?.session?.user?.email
     val audioState by audioViewModel.audioState.collectAsState()
     val isChristmasMode by settingsViewModel.isChristmasMode.collectAsState()
+    // Christmas mode has its own home too, so it picks a section the same way the M.T. chooser does.
+    val seasonDay by settingsViewModel.seasonDay.collectAsState()
+    // Lent to Pentecost has its own painted home too (Christmas always wins).
+    val isSeasonHome = seasonDay != null && !isChristmasMode
+    val choosesSection = isMangaloreHymnsEnabled || isChristmasMode || isSeasonHome
+    val effectiveSection = if (choosesSection) (activeSection ?: AppSection.CSI) else AppSection.CSI
 
     val activeScreens = when (effectiveSection) {
         AppSection.MT -> listOf(Screen.Hymns, Screen.Categories, Screen.Favorites)
@@ -210,9 +215,6 @@ fun MainScreen(
     val favoritesPageIndex = activeScreens.indexOf(Screen.Favorites)
     
     var selectedHymn by rememberSaveable(stateSaver = HymnSaver) { mutableStateOf<Hymn?>(null) }
-    // True when the open hymn came from the M.T. list in Christmas mode, where the app
-    // section is not M.T. but the hymn still is.
-    var selectedHymnIsMt by rememberSaveable { mutableStateOf(false) }
     var selectedKeerthane by rememberSaveable(stateSaver = KeerthaneSaver) { mutableStateOf<Keerthane?>(null) }
     var selectedReaderType by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategory by rememberSaveable(stateSaver = PairSaver) { mutableStateOf<Pair<Int, String>?>(null) }
@@ -232,9 +234,6 @@ fun MainScreen(
     // A partner app (such as YKC One) asked to open the Carols church list.
     val carolOpenRequest by com.reyzie.hymns.interop.CarolHandoff.openRequest.collectAsState()
     var handledCarolRequest by rememberSaveable { mutableStateOf(0) }
-    var showHymnsFromChristmas by rememberSaveable { mutableStateOf(false) }
-    var showMtHymnsFromChristmas by rememberSaveable { mutableStateOf(false) }
-    var showKeerthanesFromChristmas by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(carolOpenRequest) {
         if (carolOpenRequest > handledCarolRequest) {
@@ -486,9 +485,32 @@ fun MainScreen(
 
     val pagerState = rememberPagerState(pageCount = { activeScreens.size })
 
+    // Opening a book from the Christmas home (or the M.T. chooser): pick the section, then land
+    // the pager and the nav on the tapped tab.
+    var pendingSectionRoute by remember { mutableStateOf<String?>(null) }
+    fun openSection(section: AppSection, route: String) {
+        initialRoute = route
+        pendingSectionRoute = route
+        activeSection = section
+    }
+    LaunchedEffect(activeSection, pendingSectionRoute) {
+        val route = pendingSectionRoute ?: return@LaunchedEffect
+        if (activeSection == null) return@LaunchedEffect
+        val index = activeScreens.indexOfFirst { it.route == route }
+        if (index >= 0) pagerState.scrollToPage(index)
+        runCatching {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = false }
+                launchSingleTop = true
+                restoreState = false
+            }
+        }
+        pendingSectionRoute = null
+    }
+
     val isStackedOverlayOpen = showProfileEdit || showPrivacyPolicy || showPrivacyCentre || showChangelog || showAboutApp ||
         showPraiseApp || showTickets || showAboutDeveloper || showRecentSongs ||
-        showChristmasCarols || showHymnsFromChristmas || showMtHymnsFromChristmas || showKeerthanesFromChristmas ||
+        showChristmasCarols ||
         selectedCommonCategory != null || pickSongsForCategory != null || selectedCategory != null ||
         showAdminControls || showAuthOverlay
 
@@ -513,10 +535,11 @@ fun MainScreen(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showingHomeChooser = (isChristmasMode && activeSection == null) ||
+        (isSeasonHome && activeSection == null) ||
         (isMangaloreHymnsEnabled && activeSection == null)
 
-    LaunchedEffect(currentRoute, showingHomeChooser) {
-        if (showingHomeChooser) return@LaunchedEffect
+    LaunchedEffect(currentRoute) {
+        if (showingHomeChooser || pendingSectionRoute != null) return@LaunchedEffect
         val index = activeScreens.indexOfFirst { it.route == currentRoute }
         if (index != -1 && index != pagerState.currentPage) {
             pagerState.animateScrollToPage(index)
@@ -575,7 +598,7 @@ fun MainScreen(
                 label = "activeSectionPredictiveBack"
             )
 
-            if (isMangaloreHymnsEnabled && activeSection != null) {
+            if (choosesSection && activeSection != null) {
                 PredictiveExpressiveBackHandler(
                     enabled = !isStackedOverlayOpen && selectedHymn == null && selectedKeerthane == null && selectedReaderType == null && !showSettings,
                     onBack = {
@@ -604,14 +627,27 @@ fun MainScreen(
             ) { sectionState ->
                 if (isChristmasMode && sectionState == null) {
                     ChristmasLandingScreen(
-                        onOpenHymns = { showHymnsFromChristmas = true },
-                        onOpenKeerthanes = { showKeerthanesFromChristmas = true },
+                        onOpenHymns = { openSection(AppSection.CSI, Screen.Hymns.route) },
+                        onOpenKeerthanes = { openSection(AppSection.CSI, Screen.Keerthane.route) },
+                        onOpenOrderOfService = { openSection(AppSection.CSI, Screen.Service.route) },
                         onOpenCarols = { showChristmasCarols = true },
-                        onOpenMtHymns = { showMtHymnsFromChristmas = true },
+                        onOpenMtHymns = { openSection(AppSection.MT, Screen.Hymns.route) },
                         onMenuClick = { scope.launch { drawerState.open() } },
-                        isVisible = !(showChristmasCarols || showHymnsFromChristmas ||
-                            showMtHymnsFromChristmas || showKeerthanesFromChristmas)
+                        isVisible = !showChristmasCarols
                     )
+                } else if (isSeasonHome && sectionState == null) {
+                    seasonDay?.let { day ->
+                        com.reyzie.hymns.ui.season.home.SeasonLandingScreen(
+                            day = day,
+                            onOpenHymns = { openSection(AppSection.CSI, Screen.Hymns.route) },
+                            onOpenKeerthanes = { openSection(AppSection.CSI, Screen.Keerthane.route) },
+                            onOpenOrderOfService = { openSection(AppSection.CSI, Screen.Service.route) },
+                            onOpenMtHymns = if (isMangaloreHymnsEnabled) {
+                                { openSection(AppSection.MT, Screen.Hymns.route) }
+                            } else null,
+                            onMenuClick = { scope.launch { drawerState.open() } },
+                        )
+                    }
                 } else if (isMangaloreHymnsEnabled && sectionState == null) {
                     SectionSelectorScreen(
                         onSelectCsiPage = { pageIndex ->
@@ -954,62 +990,6 @@ fun MainScreen(
             }
 
             ExpressiveOverlayScreen(
-                visible = showHymnsFromChristmas,
-                onDismiss = { showHymnsFromChristmas = false }
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        com.reyzie.hymns.ui.christmas.LocalSnowCapsVisible provides (selectedHymn == null)
-                    ) {
-                        HymnsScreen(
-                            onHymnClick = { hymn -> selectedHymn = hymn },
-                            onSettingsClick = { showHymnsFromChristmas = false },
-                            activeSection = AppSection.CSI,
-                            navigationIcon = Icons.AutoMirrored.Filled.ArrowBack
-                        )
-                    }
-                }
-            }
-
-            ExpressiveOverlayScreen(
-                visible = showMtHymnsFromChristmas,
-                onDismiss = { showMtHymnsFromChristmas = false }
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        com.reyzie.hymns.ui.christmas.LocalSnowCapsVisible provides (selectedHymn == null)
-                    ) {
-                        HymnsScreen(
-                            onHymnClick = { hymn ->
-                                selectedHymnIsMt = true
-                                selectedHymn = hymn
-                            },
-                            onSettingsClick = { showMtHymnsFromChristmas = false },
-                            activeSection = AppSection.MT,
-                            navigationIcon = Icons.AutoMirrored.Filled.ArrowBack
-                        )
-                    }
-                }
-            }
-
-            ExpressiveOverlayScreen(
-                visible = showKeerthanesFromChristmas,
-                onDismiss = { showKeerthanesFromChristmas = false }
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        com.reyzie.hymns.ui.christmas.LocalSnowCapsVisible provides (selectedKeerthane == null)
-                    ) {
-                        KeerthaneScreen(
-                            onKeerthaneClick = { keerthane -> selectedKeerthane = keerthane },
-                            onMenuClick = { showKeerthanesFromChristmas = false },
-                            navigationIcon = Icons.AutoMirrored.Filled.ArrowBack
-                        )
-                    }
-                }
-            }
-
-            ExpressiveOverlayScreen(
                 item = selectedCommonCategory,
                 onDismiss = { selectedCommonCategory = null }
             ) { categoryName ->
@@ -1066,7 +1046,6 @@ fun MainScreen(
                 item = selectedHymn,
                 onDismiss = { 
                     selectedHymn = null
-                    selectedHymnIsMt = false
                     audioViewModel.stopAndReset()
                 }
             ) { hymn ->
@@ -1075,10 +1054,9 @@ fun MainScreen(
                     isKeerthane = false,
                     favoritesViewModel = favoritesViewModel,
                     audioViewModel = audioViewModel,
-                    isMt = selectedHymnIsMt || effectiveSection == AppSection.MT,
+                    isMt = effectiveSection == AppSection.MT,
                     onBackClick = { 
                         selectedHymn = null
-                        selectedHymnIsMt = false
                         audioViewModel.stopAndReset()
                     }
                 )

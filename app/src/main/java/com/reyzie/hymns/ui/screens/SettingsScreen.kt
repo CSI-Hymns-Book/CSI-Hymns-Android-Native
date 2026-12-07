@@ -58,6 +58,7 @@ fun SettingsScreen(
     val themeColor by viewModel.themeColor.collectAsState()
     val isPageFlipEnabled by viewModel.isPageFlipEnabled.collectAsState()
     val isChristmasMode by viewModel.isChristmasMode.collectAsState()
+    val seasonThemeEnabled by viewModel.seasonThemeEnabled.collectAsState()
     val remoteAppConfig by viewModel.remoteAppConfig.collectAsState()
     val isPageFlipOptionVisible = remoteAppConfig.pageFlipVisible == true
     val scope = rememberCoroutineScope()
@@ -255,6 +256,24 @@ fun SettingsScreen(
                         icon = Icons.Default.Celebration,
                         checked = christmasEasterEggs,
                         onCheckedChange = { viewModel.setChristmasEasterEggs(it) }
+                    )
+                }
+            }
+
+            SettingsExpressiveCard {
+                SettingsSwitchTile(
+                    title = "Season theme",
+                    subtitle = if (seasonThemeEnabled) "Automatic · Lent to Pentecost" else "Off",
+                    icon = Icons.Default.LocalFlorist,
+                    checked = seasonThemeEnabled,
+                    onCheckedChange = { viewModel.setSeasonThemeEnabled(it) }
+                )
+                if (seasonThemeEnabled && !isChristmasMode) {
+                    SettingsActionTile(
+                        title = "Scene animation",
+                        subtitle = "${christmasEffects.label} · Off keeps a still picture and saves battery",
+                        icon = Icons.Default.AutoAwesome,
+                        onClick = { showChristmasEffectsDialog = true }
                     )
                 }
             }

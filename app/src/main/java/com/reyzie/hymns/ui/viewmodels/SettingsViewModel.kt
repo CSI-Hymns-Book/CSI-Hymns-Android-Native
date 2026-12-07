@@ -7,9 +7,20 @@ import androidx.lifecycle.viewModelScope
 import com.reyzie.hymns.carols.data.repository.CarolsRepository
 import com.reyzie.hymns.cast.CastService
 import com.reyzie.hymns.data.AppConfigRepository
+import com.reyzie.hymns.data.ChristmasForcePushOutcome
+import com.reyzie.hymns.data.decideChristmasForcePush
 import com.reyzie.hymns.data.RemoteAppConfig
 import com.reyzie.hymns.ui.christmas.ChristmasEffectsLevel
 import com.reyzie.hymns.ui.christmas.eggs.ChristmasSecret
+import com.reyzie.hymns.ui.season.SeasonDay
+import com.reyzie.hymns.ui.season.SeasonMode
+import com.reyzie.hymns.ui.season.SeasonPushState
+import com.reyzie.hymns.ui.season.afterFetch
+import com.reyzie.hymns.ui.season.resolveSeason
+import java.time.LocalDate
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +37,28 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val _remoteAppConfig = MutableStateFlow(appConfigRepository.getCachedRemoteConfig())
     val remoteAppConfig: StateFlow<RemoteAppConfig> = _remoteAppConfig.asStateFlow()
+
+    private val _seasonThemeEnabled = MutableStateFlow(prefs.getBoolean(KEY_SEASON_THEME, true))
+    /** User switch "Season theme": Automatic (true) or Off. */
+    val seasonThemeEnabled: StateFlow<Boolean> = _seasonThemeEnabled.asStateFlow()
+
+    private val _today = MutableStateFlow(LocalDate.now())
+
+    /** The Lent-to-Pentecost day to theme, or null for the normal app. */
+    val seasonDay: StateFlow<SeasonDay?> by lazy {
+        combine(_remoteAppConfig, _seasonThemeEnabled, _isChristmasMode, _today) { config, enabled, christmas, today ->
+            resolveSeason(today, SeasonMode.parse(config.seasonMode), enabled, christmas)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            resolveSeason(
+                _today.value,
+                SeasonMode.parse(_remoteAppConfig.value.seasonMode),
+                _seasonThemeEnabled.value,
+                _isChristmasMode.value,
+            ),
+        )
+    }
 
     init {
         refreshAppConfig()
@@ -47,7 +80,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
                 _remoteAppConfig.value = remote
                 CastService.getInstance().applyRemoteConfig(getApplication(), remote)
-                applyChristmasFromRemote(remote.isChristmasTime)
+                applyChristmasFromRemote(remote.isChristmasTime, remote.christmasForcePushVersion)
+                applySeasonForcePush(remote.seasonForcePushVersion)
             } catch (e: Exception) {
                 android.util.Log.e("SettingsViewModel", "Error fetching app_config, falling back to local/cached", e)
                 val fallback = appConfigRepository.getCachedRemoteConfig().coalesce(previous)
@@ -57,7 +91,46 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun applyChristmasFromRemote(remoteValue: Boolean?) {
+    /** Re-check the date (e.g. when the app returns to the foreground after midnight). */
+    fun refreshSeasonDate() {
+        _today.value = LocalDate.now()
+    }
+
+    fun setSeasonThemeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SEASON_THEME, enabled).apply()
+        _seasonThemeEnabled.value = enabled
+    }
+
+    /** True once this device has played the given one-time intro (Easter dawn, Ascension). */
+    fun hasSeenSeasonIntro(key: String): Boolean = prefs.getBoolean(KEY_SEASON_INTRO_PREFIX + key, false)
+
+    fun markSeasonIntroSeen(key: String) {
+        prefs.edit().putBoolean(KEY_SEASON_INTRO_PREFIX + key, true).apply()
+    }
+
+    private fun applySeasonForcePush(serverVersion: Long?) {
+        val before = SeasonPushState(_seasonThemeEnabled.value, appConfigRepository.appliedSeasonForcePushVersion())
+        val after = before.afterFetch(serverVersion)
+        if (after.userEnabled != before.userEnabled) setSeasonThemeEnabled(after.userEnabled)
+        if (after.appliedVersion != before.appliedVersion) {
+            after.appliedVersion?.let(appConfigRepository::setAppliedSeasonForcePushVersion)
+        }
+    }
+
+    private fun applyChristmasFromRemote(remoteValue: Boolean?, forcePushVersion: Long?) {
+        when (val outcome = decideChristmasForcePush(
+            serverVersion = forcePushVersion,
+            appliedVersion = appConfigRepository.appliedChristmasForcePushVersion(),
+            serverChristmas = remoteValue,
+        )) {
+            is ChristmasForcePushOutcome.AdoptVersion ->
+                appConfigRepository.setAppliedChristmasForcePushVersion(outcome.version)
+            is ChristmasForcePushOutcome.ForceApply -> {
+                appConfigRepository.clearManualChristmasOverride()
+                appConfigRepository.setAppliedChristmasForcePushVersion(outcome.version)
+            }
+            ChristmasForcePushOutcome.NoOp -> Unit
+        }
         if (appConfigRepository.hasManualChristmasOverride()) {
             _isChristmasMode.value = prefs.getBoolean("christmas_mode", false)
             return
@@ -248,5 +321,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val KEY_CHRISTMAS_EASTER_EGGS = "christmas_easter_eggs"
         const val KEY_CHRISTMAS_SECRETS = "christmas_secrets_found"
         const val KEY_CHRISTMAS_GIFTS = "christmas_gifts_opened"
+        const val KEY_SEASON_THEME = "season_theme"
+        const val KEY_SEASON_INTRO_PREFIX = "season_intro_seen_"
     }
 }

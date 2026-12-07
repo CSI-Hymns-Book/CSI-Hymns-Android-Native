@@ -1667,6 +1667,27 @@ private fun AppConfigManagerPanel(onBackClick: () -> Unit) {
             }
 
             item {
+                ForceChristmasPushRow(
+                    currentVersion = remoteConfig.christmasForcePushVersion ?: 0L,
+                    onPush = { next -> saveValue(AppConfigKeys.CHRISTMAS_FORCE_PUSH_VERSION, next) }
+                )
+            }
+
+            item {
+                SeasonModeRow(
+                    current = com.reyzie.hymns.ui.season.SeasonMode.parse(remoteConfig.seasonMode),
+                    onSelect = { mode -> saveValue(AppConfigKeys.SEASON_MODE, mode.storageValue) }
+                )
+            }
+
+            item {
+                ForceSeasonPushRow(
+                    currentVersion = remoteConfig.seasonForcePushVersion ?: 0L,
+                    onPush = { next -> saveValue(AppConfigKeys.SEASON_FORCE_PUSH_VERSION, next) }
+                )
+            }
+
+            item {
                 ConfigSwitchRow(
                     label = "Mangalore Hymns Enabled",
                     subtitle = "Enable access to the Mangalore Hymns book.",
@@ -2620,6 +2641,136 @@ private fun FreeShowAnalyticsPanel(onBackClick: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Admin action: force the server's Christmas value onto every device once. */
+@Composable
+private fun ForceChristmasPushRow(currentVersion: Long, onPush: (Long) -> Unit) {
+    val context = LocalContext.current
+    var confirm by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(0.65f)) {
+            Text("Force Christmas config push", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Push version: $currentVersion. Applies the Christmas Time value above to every phone once.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Button(onClick = {
+            HapticFeedbackManager.smoothClick(context)
+            confirm = true
+        }) { Text("Force push") }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Force Christmas config push?") },
+            text = { Text("Every phone will be set to the server's Christmas value once, overriding what users chose. Users can still change it afterwards.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    onPush(currentVersion + 1)
+                }) { Text("Push") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun seasonModeLabel(mode: com.reyzie.hymns.ui.season.SeasonMode): String = when (mode) {
+    com.reyzie.hymns.ui.season.SeasonMode.Auto -> "Automatic (church calendar)"
+    com.reyzie.hymns.ui.season.SeasonMode.Off -> "Off for everyone"
+    is com.reyzie.hymns.ui.season.SeasonMode.Forced -> "Force: " + mode.season.name
+        .lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+/** Admin setting: Lent to Pentecost theme mode (automatic, off, or force one season to preview). */
+@Composable
+private fun SeasonModeRow(
+    current: com.reyzie.hymns.ui.season.SeasonMode,
+    onSelect: (com.reyzie.hymns.ui.season.SeasonMode) -> Unit,
+) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val options = listOf(
+        com.reyzie.hymns.ui.season.SeasonMode.Auto,
+        com.reyzie.hymns.ui.season.SeasonMode.Off,
+    ) + com.reyzie.hymns.ui.season.LiturgicalSeason.entries.map { com.reyzie.hymns.ui.season.SeasonMode.Forced(it) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(0.6f)) {
+            Text("Season theme (Lent to Pentecost)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Now: ${seasonModeLabel(current)}. Force a season to preview it on every phone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Box {
+            OutlinedButton(onClick = {
+                HapticFeedbackManager.smoothClick(context)
+                open = true
+            }) { Text("Change") }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { mode ->
+                    DropdownMenuItem(
+                        text = { Text(seasonModeLabel(mode)) },
+                        onClick = {
+                            open = false
+                            if (mode != current) onSelect(mode)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Admin action: switch the season theme back on for every phone once. */
+@Composable
+private fun ForceSeasonPushRow(currentVersion: Long, onPush: (Long) -> Unit) {
+    val context = LocalContext.current
+    var confirm by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(0.65f)) {
+            Text("Force season theme push", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Push version: $currentVersion. Turns the season theme back on for users who switched it off.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Button(onClick = {
+            HapticFeedbackManager.smoothClick(context)
+            confirm = true
+        }) { Text("Force push") }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Force season theme push?") },
+            text = { Text("Every phone will turn the season theme back on once, overriding users who switched it off. They can still switch it off afterwards.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    onPush(currentVersion + 1)
+                }) { Text("Push") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+        )
     }
 }
 

@@ -1,5 +1,6 @@
 package com.reyzie.hymns.ui.screens
 
+import com.reyzie.hymns.ui.season.seasonReaderFrame
 import com.reyzie.hymns.ui.christmas.chrome.FestiveAlertDialog
 import com.reyzie.hymns.ui.christmas.DimChristmasSnow
 import com.reyzie.hymns.ui.christmas.lists.christmasReaderFrame
@@ -330,9 +331,12 @@ fun HymnDetailScreen(
     }
 
     val christmasLook = isChristmasLook()
+    val seasonLook = !christmasLook && com.reyzie.hymns.ui.season.isSeasonLook()
     Scaffold(
-        modifier = Modifier.christmasReaderFrame(),
-        containerColor = if (christmasLook) Color.Transparent else MaterialTheme.colorScheme.background,
+        modifier = Modifier.christmasReaderFrame().then(
+            if (seasonLook) Modifier.seasonReaderFrame() else Modifier
+        ),
+        containerColor = if (christmasLook || seasonLook) Color.Transparent else MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val isDarkTheme = isSystemInDarkTheme()
