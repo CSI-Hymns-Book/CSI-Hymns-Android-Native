@@ -52,6 +52,12 @@ pipeline {
         )
 
         booleanParam(
+            name: 'RUN_TESTS',
+            defaultValue: true,
+            description: 'Run the JVM unit tests (testDebugUnitTest) before building'
+        )
+
+        booleanParam(
             name: 'SEND_TO_TELEGRAM',
             defaultValue: true,
             description: 'Attach the APK to the Telegram build report'
@@ -176,6 +182,16 @@ pipeline {
             steps {
                 script { env.CURRENT_STAGE = 'Clean' }
                 sh './gradlew clean --no-daemon'
+            }
+        }
+
+        stage('Unit Tests') {
+            when {
+                expression { return params.RUN_TESTS }
+            }
+            steps {
+                script { env.CURRENT_STAGE = 'Unit Tests' }
+                sh './gradlew testDebugUnitTest --no-daemon'
             }
         }
 
