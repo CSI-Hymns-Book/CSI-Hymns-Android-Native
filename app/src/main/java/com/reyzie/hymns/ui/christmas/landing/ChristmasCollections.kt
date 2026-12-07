@@ -8,7 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,6 +42,7 @@ import com.reyzie.hymns.ui.christmas.ChristmasPalette
 data class ChristmasCollectionActions(
     val onOpenHymns: () -> Unit,
     val onOpenKeerthanes: () -> Unit,
+    val onOpenOrderOfService: () -> Unit,
     val onOpenCarols: () -> Unit,
     val onOpenMtHymns: () -> Unit,
 )
@@ -54,7 +54,7 @@ private const val SHEEN_PERIOD_MILLIS = 7_000
 private const val SHEEN_ACTIVE_FRACTION = 0.2f
 
 /**
- * The collection cards: Hymns and Keerthane as the two big cards (most used),
+ * The collection cards: Hymns, Keerthane and Order of Service as the three big cards (most used),
  * Community Carols as a slimmer feature card, and M.T. Hymns as a small row.
  * [firstIndex] is where these cards start in the screen's entrance order.
  */
@@ -68,12 +68,11 @@ fun ChristmasCollections(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigCollectionCard(
                 palette = palette,
                 title = "Hymns",
                 subtitle = "CSI hymn book",
-                footer = "Kannada Sangeetha",
                 tintBackground = palette.pineBackground,
                 index = firstIndex,
                 animate = animate,
@@ -85,7 +84,6 @@ fun ChristmasCollections(
                 palette = palette,
                 title = "Keerthane",
                 subtitle = "ಕೀರ್ತನೆಗಳು",
-                footer = "Kannada Sankeerthane",
                 tintBackground = palette.iceBackground,
                 index = firstIndex + 1,
                 animate = animate,
@@ -93,9 +91,20 @@ fun ChristmasCollections(
                 onClick = actions.onOpenKeerthanes,
                 modifier = Modifier.weight(1f),
             ) { StarLanternIcon(palette.ice, 34.dp, animate) }
+            BigCollectionCard(
+                palette = palette,
+                title = "Order of Service",
+                subtitle = "ಆರಾಧನಾ ಕ್ರಮ",
+                tintBackground = palette.gold.copy(alpha = 0.15f),
+                index = firstIndex + 2,
+                animate = animate,
+                capsEnabled = capsEnabled,
+                onClick = actions.onOpenOrderOfService,
+                modifier = Modifier.weight(1f),
+            ) { ServiceBookIcon(palette.gold, palette.ink, 31.dp, animate) }
         }
-        CarolsCard(palette, firstIndex + 2, animate, capsEnabled, actions.onOpenCarols)
-        MtHymnsRow(palette, firstIndex + 3, animate, capsEnabled, actions.onOpenMtHymns)
+        CarolsCard(palette, firstIndex + 3, animate, capsEnabled, actions.onOpenCarols)
+        MtHymnsRow(palette, firstIndex + 4, animate, capsEnabled, actions.onOpenMtHymns)
     }
 }
 
@@ -104,7 +113,6 @@ private fun BigCollectionCard(
     palette: ChristmasPalette,
     title: String,
     subtitle: String,
-    footer: String,
     tintBackground: Color,
     index: Int,
     animate: Boolean,
@@ -127,28 +135,35 @@ private fun BigCollectionCard(
                 onClick = onClick,
             )
             .heightIn(min = 140.dp)
-            .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 11.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .background(tintBackground, RoundedCornerShape(15.dp)),
+                .size(44.dp)
+                .background(tintBackground, RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
         ) { icon() }
         Spacer(Modifier.weight(1f).heightIn(min = 8.dp))
-        Text(title, color = palette.ink, fontFamily = ChristmasDisplayFont, fontSize = 22.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
-        Text(subtitle, color = palette.inkMuted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                footer,
-                color = palette.gold,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                // Shrinks on narrow phones so both big cards keep the same height.
-                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
-                modifier = Modifier.weight(1f),
-            )
+        // Two lines are reserved so the three cards line up even when only one title wraps.
+        Text(
+            title,
+            color = palette.ink,
+            fontFamily = ChristmasDisplayFont,
+            fontSize = 18.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.Medium,
+            minLines = 2,
+            maxLines = 2,
+        )
+        Text(
+            subtitle,
+            color = palette.inkMuted,
+            fontSize = 11.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = palette.gold, modifier = Modifier.size(16.dp))
         }
     }

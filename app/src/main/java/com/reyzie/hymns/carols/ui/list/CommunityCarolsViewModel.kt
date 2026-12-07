@@ -37,6 +37,7 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
     private val _searchQuery = MutableStateFlow("")
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _syncHint = MutableStateFlow<String?>(null)
+    private val _offlineNotice = MutableStateFlow<String?>(null)
     private val _selectedChurchId = MutableStateFlow<String?>(null)
     private val _selectedChurch = MutableStateFlow<CarolChurch?>(null)
     private val _contentTab = MutableStateFlow(CarolContentTab.SONGS)
@@ -47,6 +48,8 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
     val syncHint: StateFlow<String?> = _syncHint.asStateFlow()
+    /** Shown once as a snackbar when the cloud could not be reached; the screen clears it. */
+    val offlineNotice: StateFlow<String?> = _offlineNotice.asStateFlow()
     val selectedChurchId: StateFlow<String?> = _selectedChurchId.asStateFlow()
     val selectedChurch: StateFlow<CarolChurch?> = _selectedChurch.asStateFlow()
     val contentTab: StateFlow<CarolContentTab> = _contentTab.asStateFlow()
@@ -114,14 +117,23 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         _errorMessage.value = null
     }
 
+    fun clearOfflineNotice() {
+        _offlineNotice.value = null
+    }
+
     fun refresh(force: Boolean = false) {
         viewModelScope.launch {
+            // Offline: nothing to wait for, so never start a loader that could not finish.
+            val online = repository.isOnline()
             val showBlockingLoader = !repository.hasLocalData()
-            if (showBlockingLoader) _isInitialLoading.value = true else _isSyncing.value = true
+            if (online) {
+                if (showBlockingLoader) _isInitialLoading.value = true else _isSyncing.value = true
+            }
             _errorMessage.value = null
             try {
                 val snapshot = repository.refresh(force = force)
                 _syncHint.value = snapshot.userHint()
+                snapshot.offlineNotice()?.let { _offlineNotice.value = it }
             } catch (e: Exception) {
                 Log.e(TAG, "refresh failed", e)
                 _errorMessage.value = e.message ?: "Could not sync carols."
@@ -150,10 +162,12 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         lyricsKannada: String,
         lyricsEnglish: String?,
         scale: String,
+        lyricsBy: String? = null,
+        musicBy: String? = null,
     ) {
         viewModelScope.launch {
             try {
-                repository.addSong(churchId, title, songNumber, lyricsKannada, lyricsEnglish, scale)
+                repository.addSong(churchId, title, songNumber, lyricsKannada, lyricsEnglish, scale, lyricsBy, musicBy)
             } catch (e: Exception) {
                 Log.e(TAG, "addSong failed", e)
                 _errorMessage.value = e.message ?: "Could not add song."
@@ -182,6 +196,8 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         lyricsKannada: String,
         lyricsEnglish: String?,
         scale: String,
+        lyricsBy: String? = null,
+        musicBy: String? = null,
     ) {
         val song = songs.value.find { it.id == songId } ?: return
         if (!canEditSong(song)) {
@@ -190,7 +206,7 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         }
         viewModelScope.launch {
             try {
-                repository.updateSong(songId, title, songNumber, lyricsKannada, lyricsEnglish, scale)
+                repository.updateSong(songId, title, songNumber, lyricsKannada, lyricsEnglish, scale, lyricsBy, musicBy)
             } catch (e: SecurityException) {
                 _errorMessage.value = e.message
             } catch (e: Exception) {

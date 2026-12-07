@@ -37,7 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 fun OrderOfServiceScreen(
     onNavigateToReader: (String) -> Unit,
-    onMenuClick: () -> Unit = {}
+    onMenuClick: () -> Unit = {},
+    navigationIcon: ImageVector = Icons.Default.Menu
 ) {
     var showEnglishPrimary by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -63,7 +64,8 @@ fun OrderOfServiceScreen(
             if (!isLandscape) {
                 com.reyzie.hymns.ui.widgets.ExpressiveScreenTopBar(
                     title = "Order of Service",
-                    onMenuClick = onMenuClick
+                    onMenuClick = onMenuClick,
+                    navigationIcon = navigationIcon
                 )
             }
         }
@@ -88,7 +90,8 @@ fun OrderOfServiceScreen(
                     item {
                         com.reyzie.hymns.ui.widgets.ExpressiveScreenTopBar(
                             title = "Order of Service",
-                            onMenuClick = onMenuClick
+                            onMenuClick = onMenuClick,
+                            navigationIcon = navigationIcon
                         )
                     }
                 }

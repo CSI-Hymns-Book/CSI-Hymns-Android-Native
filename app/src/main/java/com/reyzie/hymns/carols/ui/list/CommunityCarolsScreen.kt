@@ -101,6 +101,7 @@ fun CommunityCarolsScreen(
     val query by viewModel.searchQuery.collectAsState()
     val error by viewModel.errorMessage.collectAsState()
     val syncHint by viewModel.syncHint.collectAsState()
+    val offlineNotice by viewModel.offlineNotice.collectAsState()
     val selectedChurchId by viewModel.selectedChurchId.collectAsState()
     val activeChurch by viewModel.selectedChurch.collectAsState()
     val contentTab by viewModel.contentTab.collectAsState()
@@ -136,6 +137,12 @@ fun CommunityCarolsScreen(
     }
     // A church's search box starts closed each time you open a church.
     LaunchedEffect(activeChurch?.id) { searchOpen = false }
+    LaunchedEffect(offlineNotice) {
+        offlineNotice?.let {
+            viewModel.clearOfflineNotice()
+            snackbar.showSnackbar(it)
+        }
+    }
     LaunchedEffect(error) {
         error?.let {
             snackbar.showSnackbar(it)
@@ -317,8 +324,8 @@ fun CommunityCarolsScreen(
     if (showAddSong && churchId != null) {
         CarolSongFormDialog(
             onDismiss = { showAddSong = false },
-            onSave = { title, number, kn, en, scale ->
-                viewModel.addSong(churchId, title, number, kn, en, scale)
+            onSave = { title, number, kn, en, scale, lyricsBy, musicBy ->
+                viewModel.addSong(churchId, title, number, kn, en, scale, lyricsBy, musicBy)
                 showAddSong = false
             },
         )
@@ -336,8 +343,8 @@ fun CommunityCarolsScreen(
         CarolSongFormDialog(
             initial = song,
             onDismiss = { editSongTarget = null },
-            onSave = { title, number, kn, en, scale ->
-                viewModel.updateSong(song.id, title, number, kn, en, scale)
+            onSave = { title, number, kn, en, scale, lyricsBy, musicBy ->
+                viewModel.updateSong(song.id, title, number, kn, en, scale, lyricsBy, musicBy)
                 editSongTarget = null
             },
         )

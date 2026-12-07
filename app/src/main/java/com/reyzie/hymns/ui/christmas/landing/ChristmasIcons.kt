@@ -199,3 +199,42 @@ fun BobbingStave(tint: Color, modifier: Modifier, animate: Boolean) {
         }
     }
 }
+
+/**
+ * The Order of Service book: the cross on its cover glows, the book bobs gently, the ribbon
+ * marker swings and a sparkle twinkles at the corner.
+ */
+@Composable
+fun ServiceBookIcon(tint: Color, accent: Color, size: Dp, animate: Boolean) {
+    val tail = remember { svgPath("M-1.5 0 L1.5 0 L1.5 6.5 L0 5 L-1.5 6.5 Z") }
+    val loop = rememberLoop(animate, periodMillis = 3_200)
+    Canvas(Modifier.size(size)) {
+        inViewBox(36f) {
+            val wave = sin(loop.value * 2 * PI.toFloat())
+            val glow = if (animate) 0.5f + 0.5f * (0.5f + 0.5f * sin((loop.value * 2 - 0.25f) * 2 * PI.toFloat())) else 1f
+            translate(top = if (animate) 1.1f * wave else 0f) {
+                drawRoundRect(tint, Offset(7f, 3f), Size(21f, 25f), CornerRadius(3f), style = Stroke(2f, join = StrokeJoin.Round))
+                drawLine(tint.copy(alpha = 0.55f), Offset(11.5f, 3.8f), Offset(11.5f, 27.2f), 1.4f)
+                drawLine(tint.copy(alpha = 0.4f), Offset(10f, 31f), Offset(27f, 31f), 1.4f, StrokeCap.Round)
+                drawCircle(Gold.copy(alpha = 0.28f * glow), 7f, Offset(19.5f, 12f))
+                val cross = accent.copy(alpha = 0.55f + 0.45f * glow)
+                drawLine(cross, Offset(19.5f, 6.5f), Offset(19.5f, 16.5f), 2.2f, StrokeCap.Round)
+                drawLine(cross, Offset(15.5f, 10.2f), Offset(23.5f, 10.2f), 2.2f, StrokeCap.Round)
+                drawLine(tint.copy(alpha = 0.55f), Offset(15f, 21f), Offset(24f, 21f), 1.3f, StrokeCap.Round)
+                drawLine(tint.copy(alpha = 0.55f), Offset(16.5f, 24f), Offset(22.5f, 24f), 1.3f, StrokeCap.Round)
+                translate(left = 23.5f, top = 27.5f) {
+                    rotate(if (animate) 9f * sin(loop.value * 2 * PI.toFloat() + 1f) else 0f, pivot = Offset.Zero) {
+                        drawPath(tail, BerryRed)
+                    }
+                }
+            }
+            if (animate && loop.value > 0.5f) {
+                val a = sin((loop.value - 0.5f) / 0.5f * PI.toFloat())
+                val r = 1f + 2.4f * a
+                val spark = Gold.copy(alpha = a)
+                drawLine(spark, Offset(31f, 5f - r), Offset(31f, 5f + r), 1.4f, StrokeCap.Round)
+                drawLine(spark, Offset(31f - r, 5f), Offset(31f + r, 5f), 1.4f, StrokeCap.Round)
+            }
+        }
+    }
+}
