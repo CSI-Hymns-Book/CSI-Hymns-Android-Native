@@ -37,6 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reyzie.hymns.ui.christmas.ChristmasEffectsLevel
@@ -46,18 +49,19 @@ import com.reyzie.hymns.ui.season.SeasonDay
 import com.reyzie.hymns.ui.season.SeasonTexts
 import com.reyzie.hymns.ui.season.scene.SeasonHeroScene
 import com.reyzie.hymns.ui.season.scene.SeasonSceneKind
+import com.reyzie.hymns.ui.season.scene.seasonHeroHeight
 import com.reyzie.hymns.ui.viewmodels.SettingsViewModel
 import com.reyzie.hymns.utils.HapticFeedbackManager
 import androidx.compose.runtime.collectAsState
 
-private const val HERO_FRACTION = 0.42f
 private val HERO_MIN = 220.dp
 private val ChipScrim = Color(0x33000000)
 private val MenuScrim = Color(0x30000000)
 
 /**
  * Lent-to-Pentecost home: painted scene on top, title block, three cards and the
- * M.T. row below. Everything fits one screen; leftover space stays empty.
+ * M.T. row below. In portrait the hero shows the whole scene below the status bar, and gets
+ * shorter only when the panel would not fit. Everything fits one screen.
  */
 @Composable
 fun SeasonLandingScreen(
@@ -78,7 +82,7 @@ fun SeasonLandingScreen(
 
     LightStatusIconsOver(dark = presentation.scene.hasDarkSky(flipped))
 
-    val hero: @Composable (Modifier) -> Unit = { mod ->
+    val hero: @Composable (Modifier, Dp) -> Unit = { mod, topBand ->
         Box(mod) {
             SeasonHeroScene(
                 scene = presentation.scene,
@@ -87,6 +91,7 @@ fun SeasonLandingScreen(
                 intro = baseKey != null && !seenBefore,
                 settled = (baseKey != null && seenBefore) || presentation.showsAfterState(),
                 animate = animate,
+                topBand = topBand,
                 onIntroFlip = { done ->
                     if (done && !flipped) {
                         flipped = true
@@ -105,14 +110,28 @@ fun SeasonLandingScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
-                hero(Modifier.weight(1f).fillMaxHeight())
+                hero(Modifier.weight(1f).fillMaxHeight(), 0.dp)
                 panel(Modifier.weight(1.2f).windowInsetsPadding(WindowInsets.statusBars))
             }
         } else {
-            val heroHeight = (maxHeight * HERO_FRACTION).coerceAtLeast(HERO_MIN)
+            val density = LocalDensity.current
+            val statusBar = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+            val navBar = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+            var panelHeight by remember { mutableStateOf(0.dp) }
+            val heroHeight = seasonHeroHeight(
+                width = maxWidth.value,
+                available = (maxHeight - navBar).value,
+                topInset = statusBar.value,
+                panelHeight = panelHeight.value,
+                minimum = HERO_MIN.value,
+            ).dp
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
-                hero(Modifier.fillMaxWidth().height(heroHeight))
-                panel(Modifier.fillMaxWidth())
+                hero(Modifier.fillMaxWidth().height(heroHeight), statusBar)
+                panel(
+                    Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { panelHeight = with(density) { it.height.toDp() } },
+                )
             }
         }
     }

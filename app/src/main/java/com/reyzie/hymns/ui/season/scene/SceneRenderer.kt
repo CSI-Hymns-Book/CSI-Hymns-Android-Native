@@ -50,6 +50,20 @@ internal fun placeholderSky(kind: SeasonSceneKind, settled: Boolean): IntArray =
 
 private fun dayTombSky() = intArrayOf(rgb(0x7EA8D6), rgb(0xFFCF8E), rgb(0x5E8044))
 
+/**
+ * Sky colour at the very top of each scene (the first stop of its sky gradient), for the status
+ * bar band. The tomb follows its night-to-day blend, which runs over intro progress 1..3.
+ */
+internal fun sceneTopSky(kind: SeasonSceneKind, progress: Float): Int = when (kind) {
+    SeasonSceneKind.ROAD -> rgb(0x0E0A1D)
+    SeasonSceneKind.FRIDAY -> rgb(0x07050B)
+    SeasonSceneKind.TOMB -> mixColor(rgb(0x05040E), rgb(0x7EA8D6), sm(seg(progress, 1f, 3f)))
+    SeasonSceneKind.GARDEN -> rgb(0x7EA8D6)
+    SeasonSceneKind.EMMAUS -> rgb(0x45498A)
+    SeasonSceneKind.GALILEE -> rgb(0x7894C4)
+    SeasonSceneKind.ASCENSION -> rgb(0x3A74B8)
+}
+
 /** Texture resolution rule shared by hero and band: about half the display density, 1..2 px per unit. */
 internal fun textureScaleFor(pxPerUnit: Float): Float = clampTo(pxPerUnit / 2f, 1f, 2f)
 

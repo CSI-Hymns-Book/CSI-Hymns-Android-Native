@@ -31,8 +31,8 @@ import com.reyzie.hymns.ui.season.SeasonPresentation
 import com.reyzie.hymns.ui.season.vector
 import com.reyzie.hymns.utils.HapticFeedbackManager
 
-private val CardShape = RoundedCornerShape(14.dp)
-private val IconShape = RoundedCornerShape(10.dp)
+private val CardShape = RoundedCornerShape(16.dp)
+private val IconShape = RoundedCornerShape(12.dp)
 
 /** Title block, the three cards and the M.T. row under the hero. Never scrolls. */
 @Composable
@@ -46,11 +46,11 @@ fun SeasonPanel(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TitleBlock(presentation, colors)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val cardModifier = Modifier.weight(1f)
             HomeCard(SeasonCardIcon.BOOK.vector(), "Hymns", "CSI hymn book", colors, onOpenHymns, cardModifier)
             HomeCard(SeasonCardIcon.NOTE.vector(), "Keerthane", "ಕೀರ್ತನೆಗಳು", colors, onOpenKeerthanes, cardModifier)
@@ -62,12 +62,12 @@ fun SeasonPanel(
 
 @Composable
 private fun TitleBlock(p: SeasonPresentation, colors: SeasonPanelColors) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             p.small.uppercase(),
             color = colors.ink.copy(alpha = 0.7f),
             fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
+            fontSize = 10.sp,
             letterSpacing = 1.4.sp,
             maxLines = 1,
         )
@@ -76,12 +76,12 @@ private fun TitleBlock(p: SeasonPresentation, colors: SeasonPanelColors) {
             color = colors.ink,
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 27.sp,
-            lineHeight = 28.sp,
+            fontSize = 30.sp,
+            lineHeight = 32.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(p.sub, color = colors.ink.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(p.sub, color = colors.ink.copy(alpha = 0.75f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -97,10 +97,10 @@ private fun Modifier.panelTile(colors: SeasonPanelColors, onClick: () -> Unit, h
 @Composable
 private fun IconTile(icon: ImageVector, colors: SeasonPanelColors) {
     Box(
-        Modifier.size(32.dp).clip(IconShape).background(colors.iconBackground),
+        Modifier.size(42.dp).clip(IconShape).background(colors.iconBackground),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.icon, modifier = Modifier.size(19.dp))
+        Icon(icon, contentDescription = null, tint = colors.icon, modifier = Modifier.size(24.dp))
     }
 }
 
@@ -117,16 +117,16 @@ private fun HomeCard(
     Column(
         modifier = modifier
             .panelTile(colors, onClick) { HapticFeedbackManager.smoothClick(context) }
-            .padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 9.dp),
+            .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         IconTile(icon, colors)
-        Text(label, color = colors.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(
             sub,
             color = colors.ink.copy(alpha = 0.75f),
-            fontSize = 10.sp,
+            fontSize = 11.5.sp,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -141,15 +141,15 @@ private fun MtRow(colors: SeasonPanelColors, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .panelTile(colors, onClick) { HapticFeedbackManager.smoothClick(context) }
-            .padding(horizontal = 11.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         IconTile(SeasonCardIcon.NOTE.vector(), colors)
-        Column(Modifier.weight(1f)) {
-            Text("M.T. Hymns", color = colors.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("Mangalore tunes", color = colors.ink.copy(alpha = 0.7f), fontSize = 10.sp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("M.T. Hymns", color = colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Mangalore tunes", color = colors.ink.copy(alpha = 0.7f), fontSize = 11.5.sp)
         }
-        Text("›", color = colors.ink.copy(alpha = 0.55f), fontSize = 18.sp)
+        Text("›", color = colors.ink.copy(alpha = 0.55f), fontSize = 20.sp)
     }
 }

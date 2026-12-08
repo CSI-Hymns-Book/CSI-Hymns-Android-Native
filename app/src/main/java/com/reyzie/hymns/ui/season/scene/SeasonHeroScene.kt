@@ -20,6 +20,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -30,7 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import kotlin.math.max
 
 /** The painted season scenes that can be shown in the hero and in bands. */
 enum class SeasonSceneKind { ROAD, FRIDAY, TOMB, GARDEN, EMMAUS, GALILEE, ASCENSION }
@@ -55,6 +58,7 @@ fun SeasonHeroScene(
     intro: Boolean = false,
     settled: Boolean = false,
     animate: Boolean = true,
+    topBand: Dp = 0.dp,
     onIntroFlip: (Boolean) -> Unit = {},
 ) {
     val texScale = rememberHeroTextureScale()
@@ -109,7 +113,7 @@ fun SeasonHeroScene(
                     drawRect(Brush.verticalGradient(sky))
                 } else {
                     (r as? RoadScene)?.day = lentDay.coerceIn(1, 40)
-                    drawScene(r, painter, frame.t, frame.progress)
+                    drawScene(r, painter, frame.t, frame.progress, topBand.toPx(), sceneTopSky(scene, frame.progress))
                 }
             },
     )
@@ -148,22 +152,34 @@ private suspend fun runFrameLoop(clock: SceneClock, touch: TouchState, publish: 
     }
 }
 
-/** Draws [r] with object-fit: cover, anchored at the bottom centre. */
-private fun DrawScope.drawScene(r: SceneRenderer, painter: ScenePainter, t: Float, progress: Float) {
-    val scale = max(size.width / SCENE_W, size.height / SCENE_H)
-    val dx = (size.width - SCENE_W * scale) / 2f
-    val dy = size.height - SCENE_H * scale
+/**
+ * Draws [r] with object-fit: cover, anchored at the bottom centre of the area below the top
+ * [band] pixels. The band (status bar) is filled with [bandColor], the sky colour at the top of
+ * the scene, which fades into the scene over [SceneFit.FADE_DP].
+ */
+private fun DrawScope.drawScene(r: SceneRenderer, painter: ScenePainter, t: Float, progress: Float, band: Float, bandColor: Int) {
+    val fit = SceneFit(size.width, size.height, band)
     drawIntoCanvas { canvas ->
         val nc = canvas.nativeCanvas
         val count = nc.save()
-        nc.translate(dx, dy)
-        nc.scale(scale, scale)
+        nc.clipRect(0f, fit.band, size.width, size.height)
+        nc.translate(fit.dx, fit.dy)
+        nc.scale(fit.scale, fit.scale)
         painter.canvas = nc
         painter.alpha = 1f
         painter.additive = false
         r.draw(painter, t, progress)
         nc.restoreToCount(count)
     }
+    if (fit.band <= 0f) return
+    val color = Color(bandColor)
+    drawRect(color, size = Size(size.width, fit.band))
+    val fade = SceneFit.FADE_DP.dp.toPx()
+    drawRect(
+        Brush.verticalGradient(listOf(color, color.copy(alpha = 0f)), startY = fit.band, endY = fit.band + fade),
+        topLeft = Offset(0f, fit.band),
+        size = Size(size.width, fade),
+    )
 }
 
 private fun heroEnv(scene: SeasonSceneKind, intro: Boolean, settled: Boolean, texScale: Float): SceneEnv = when (scene) {
