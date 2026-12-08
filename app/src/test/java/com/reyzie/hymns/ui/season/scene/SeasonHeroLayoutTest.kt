@@ -1,10 +1,8 @@
 package com.reyzie.hymns.ui.season.scene
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.max
 
 /** Same cases as iOS SeasonHeroLayoutTests. */
 class SeasonHeroLayoutTest {
@@ -13,64 +11,65 @@ class SeasonHeroLayoutTest {
     private val width = 440f
     private val topInset = 62f
     private val available = 956f - 34f
+    private val clearance = SceneFit.CLEARANCE_DP
     private val eps = 0.001f
 
     @Test
-    fun `hero shows the whole scene below the status bar when the panel fits`() {
-        val h = seasonHeroHeight(width, available, topInset, panelHeight = 300f, minimum = 220f)
-        assertEquals(topInset + width * 1.2f, h, eps)
+    fun `hero shows the whole scene when the panel fits`() {
+        val h = seasonHeroHeight(width, available, panelHeight = 300f, minimum = 220f)
+        assertEquals(width * 1.2f, h, eps)
     }
 
     @Test
     fun `hero shrinks so the panel still fits`() {
-        val h = seasonHeroHeight(375f, 667f, 20f, panelHeight = 300f, minimum = 220f)
+        val h = seasonHeroHeight(375f, 667f, panelHeight = 300f, minimum = 220f)
         assertEquals(367f, h, eps)
     }
 
     @Test
     fun `hero never goes below the minimum`() {
-        val h = seasonHeroHeight(375f, 400f, 20f, panelHeight = 300f, minimum = 220f)
+        val h = seasonHeroHeight(375f, 400f, panelHeight = 300f, minimum = 220f)
         assertEquals(220f, h, eps)
     }
 
     @Test
-    fun `whole scene fits the area below the band without cropping`() {
-        val fit = SceneFit(width, topInset + width * 1.2f, topInset)
+    fun `full height hero shows the whole scene from the screen top`() {
+        val fit = SceneFit(width, width * 1.2f, topInset)
         assertEquals(width / 300f, fit.scale, 0.0001f)
         assertEquals(0f, fit.dx, 0.0001f)
-        assertEquals(topInset, fit.dy, 0.001f)
+        assertEquals(0f, fit.dy, eps)
     }
 
     @Test
-    fun `shorter hero crops only the scene top`() {
-        val fit = SceneFit(width, topInset + 400f, topInset)
-        assertEquals(width / 300f, fit.scale, 0.0001f)
-        assertEquals(0f, fit.dx, 0.0001f)
-        assertEquals(topInset + 400f, fit.dy + 360f * fit.scale, 0.001f)
-        assertTrue(fit.dy < topInset)
+    fun `shorter hero without a keep line crops the top`() {
+        val fit = SceneFit(375f, 367f, 20f)
+        assertEquals(1.25f, fit.scale, 0.0001f)
+        assertEquals(-83f, fit.dy, eps)
     }
 
     @Test
-    fun `no band keeps the plain cover fit`() {
-        val fit = SceneFit(400f, 300f)
-        assertEquals(0f, fit.band, 0f)
-        assertEquals(max(400f / 300f, 300f / 360f), fit.scale, 0.0001f)
-        assertEquals(300f - 360f * fit.scale, fit.dy, 0.001f)
+    fun `keep line moves the scene below the status bar and crops the bottom`() {
+        val fit = SceneFit(375f, 367f, 20f, keepTop = 80f, clearance = clearance)
+        assertEquals(20f + clearance, fit.dy + 80f * fit.scale, eps)
+        assertTrue(fit.dy + 360f * fit.scale >= 367f)
     }
 
     @Test
-    fun `band colour is the top of each scene sky`() {
-        assertEquals(rgb(0x3A74B8), sceneTopSky(SeasonSceneKind.ASCENSION, SETTLED_PROGRESS))
-        assertEquals(rgb(0x7EA8D6), sceneTopSky(SeasonSceneKind.GARDEN, SETTLED_PROGRESS))
-        assertEquals(rgb(0x0E0A1D), sceneTopSky(SeasonSceneKind.ROAD, 0f))
+    fun `keep line already clear leaves the fit alone`() {
+        val fit = SceneFit(width, width * 1.2f, topInset, keepTop = 80f, clearance = clearance)
+        assertEquals(0f, fit.dy, eps)
+        assertTrue(fit.dy + 80f * fit.scale > topInset + clearance)
     }
 
     @Test
-    fun `tomb band follows the night to day blend`() {
-        assertEquals(rgb(0x05040E), sceneTopSky(SeasonSceneKind.TOMB, BEFORE_PROGRESS))
-        assertEquals(rgb(0x7EA8D6), sceneTopSky(SeasonSceneKind.TOMB, SETTLED_PROGRESS))
-        val mid = sceneTopSky(SeasonSceneKind.TOMB, 2f)
-        assertNotEquals(rgb(0x05040E), mid)
-        assertNotEquals(rgb(0x7EA8D6), mid)
+    fun `keep line never uncovers the top`() {
+        val fit = SceneFit(300f, 360f, 200f, keepTop = 80f, clearance = clearance)
+        assertEquals(0f, fit.dy, eps)
+    }
+
+    @Test
+    fun `no safe top ignores the keep line`() {
+        val fit = SceneFit(375f, 367f, 0f, keepTop = 80f, clearance = clearance)
+        assertEquals(-83f, fit.dy, eps)
     }
 }

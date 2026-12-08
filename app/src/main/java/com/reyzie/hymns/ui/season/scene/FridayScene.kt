@@ -3,6 +3,7 @@ package com.reyzie.hymns.ui.season.scene
 import android.graphics.Bitmap
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.min
 import kotlin.math.sin
 
 /** Good Friday: three crosses on the hill under a darkened sun and a slow storm with lightning. */
@@ -33,6 +34,9 @@ internal class FridayScene(@Suppress("UNUSED_PARAMETER") env: SceneEnv) : SceneR
 
     override fun textures(): List<Bitmap> = listOf(storm, flash, grain)
 
+    /** The sun's bright core and the top of the centre cross (with its title board). */
+    override val keepClearTop: Float get() = min(SUN_Y - SUN_CORE, crossCenterBase - CENTER_CROSS_H - 2f)
+
     private fun hillY(x: Float): Float {
         val d = (x - 150f) / 72f
         return 274f - 56f * exp(-(d * d)) - n.fbm(x * 0.03f, 1f, 4) * 12f
@@ -42,10 +46,10 @@ internal class FridayScene(@Suppress("UNUSED_PARAMETER") env: SceneEnv) : SceneR
         val c = p.canvas
         c.drawRect(0f, 0f, SCENE_W, SCENE_H, p.fillShader(sky))
         val br = 0.9f + 0.1f * sin(t * 0.8f)
-        p.glow(212f, 116f, 110f, rgb(0xE29A72), 0.26f * br)
-        p.glow(212f, 116f, 36f, rgb(0xFFD8AA), 0.6f * br)
-        p.circle(212f, 116f, 22f, rgb(0x130B10))
-        c.drawCircle(212f, 116f, 22f, p.stroke(withAlpha(0xFFCD96, 0.6f), 1.1f))
+        p.glow(212f, SUN_Y, 110f, rgb(0xE29A72), 0.26f * br)
+        p.glow(212f, SUN_Y, SUN_CORE, rgb(0xFFD8AA), 0.6f * br)
+        p.circle(212f, SUN_Y, 22f, rgb(0x130B10))
+        c.drawCircle(212f, SUN_Y, 22f, p.stroke(withAlpha(0xFFCD96, 0.6f), 1.1f))
         p.scrollTex(storm, 600f, t * 4, 4f, 210f, 0.96f)
         val lt = t % 11f
         val f = if (lt < 0.07f) 1f else if (lt > 0.15f && lt < 0.27f) 0.65f else 0f
@@ -65,7 +69,7 @@ internal class FridayScene(@Suppress("UNUSED_PARAMETER") env: SceneEnv) : SceneR
         for (s in specks) p.rect(s.x, s.y, 1.2f, 0.8f, if (s.light) light else dark)
         cross(p, 103f, crossLeftBase, 86f, -0.035f, false)
         cross(p, 197f, crossRightBase, 86f, 0.04f, false)
-        cross(p, 150f, crossCenterBase, 124f, 0f, true)
+        cross(p, 150f, crossCenterBase, CENTER_CROSS_H, 0f, true)
         drawGrassAndMotes(p, t)
         finish.draw(c, t)
     }
@@ -116,5 +120,9 @@ internal class FridayScene(@Suppress("UNUSED_PARAMETER") env: SceneEnv) : SceneR
     private companion object {
         fun stormSpec(light: Int, shadow: Int) =
             CloudSpec(600, 210, 0.007f, 0.016f, 0.36f, 0.32f, light, shadow, lx = -4f, ly = 3f)
+
+        const val SUN_Y = 116f
+        const val SUN_CORE = 36f
+        const val CENTER_CROSS_H = 124f
     }
 }

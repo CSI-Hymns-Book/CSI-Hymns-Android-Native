@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -82,7 +83,7 @@ fun SeasonLandingScreen(
 
     LightStatusIconsOver(dark = presentation.scene.hasDarkSky(flipped))
 
-    val hero: @Composable (Modifier, Dp) -> Unit = { mod, topBand ->
+    val hero: @Composable (Modifier, Dp) -> Unit = { mod, safeTop ->
         Box(mod) {
             SeasonHeroScene(
                 scene = presentation.scene,
@@ -91,7 +92,7 @@ fun SeasonLandingScreen(
                 intro = baseKey != null && !seenBefore,
                 settled = (baseKey != null && seenBefore) || presentation.showsAfterState(),
                 animate = animate,
-                topBand = topBand,
+                safeTop = safeTop,
                 onIntroFlip = { done ->
                     if (done && !flipped) {
                         flipped = true
@@ -115,18 +116,20 @@ fun SeasonLandingScreen(
             }
         } else {
             val density = LocalDensity.current
-            val statusBar = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+            // Status bar or camera cutout, whichever reaches lower.
+            val safeTop = with(density) {
+                maxOf(WindowInsets.statusBars.getTop(this), WindowInsets.displayCutout.getTop(this)).toDp()
+            }
             val navBar = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
             var panelHeight by remember { mutableStateOf(0.dp) }
             val heroHeight = seasonHeroHeight(
                 width = maxWidth.value,
                 available = (maxHeight - navBar).value,
-                topInset = statusBar.value,
                 panelHeight = panelHeight.value,
                 minimum = HERO_MIN.value,
             ).dp
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
-                hero(Modifier.fillMaxWidth().height(heroHeight), statusBar)
+                hero(Modifier.fillMaxWidth().height(heroHeight), safeTop)
                 panel(
                     Modifier
                         .fillMaxWidth()
