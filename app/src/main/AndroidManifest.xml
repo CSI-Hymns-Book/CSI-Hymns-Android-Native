@@ -86,6 +86,20 @@
                 <data android:scheme="csihymns" android:host="carols" />
             </intent-filter>
 
+            <!-- Shared carols: the QR code's web link, and the web page's "open the app" button. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="csihymns" android:host="carol_share" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="projects.reyziehomelab.com" android:pathPrefix="/app-redirection/carols" />
+            </intent-filter>
+
             <!-- Donation Result Deep Links (Custom Scheme & Web URL) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

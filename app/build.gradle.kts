@@ -139,6 +139,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("com.posthog:posthog-android:3.53.2")
     implementation(libs.coil.compose)
+    implementation(libs.zxing.core) // draws the carol share QR codes
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
     androidTestImplementation(platform(libs.androidx.compose.bom))

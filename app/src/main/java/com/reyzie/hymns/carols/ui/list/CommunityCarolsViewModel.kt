@@ -10,9 +10,11 @@ import com.reyzie.hymns.carols.data.model.CarolPdf
 import com.reyzie.hymns.carols.data.model.CarolSong
 import com.reyzie.hymns.carols.data.repository.CarolsRepository
 import com.reyzie.hymns.carols.domain.CarolSearch
+import com.reyzie.hymns.carols.domain.CarolShareTarget
 import com.reyzie.hymns.carols.domain.CarolsPermissions
 import com.reyzie.hymns.data.SupabaseService
 import io.github.jan.supabase.auth.status.SessionStatus
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -142,6 +144,21 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
                 _isSyncing.value = false
             }
         }
+    }
+
+    /** Finds what a shared link points at, syncing once first if it is newer than the saved copy. */
+    suspend fun openShared(target: CarolShareTarget): CarolShareTarget {
+        repository.loadLocal()
+        if (!target.isIn(churches.value, songs.value)) {
+            try {
+                repository.refresh(force = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "sync for a shared link failed", e)
+            }
+        }
+        return target.resolve(churches.value, songs.value)
     }
 
     fun createChurch(name: String, description: String?) {

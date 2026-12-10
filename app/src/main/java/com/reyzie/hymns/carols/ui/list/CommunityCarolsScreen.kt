@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -56,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reyzie.hymns.carols.data.local.CarolReaderStore
 import com.reyzie.hymns.interop.CarolHandoff
+import com.reyzie.hymns.interop.CarolShareHandoff
+import com.reyzie.hymns.carols.domain.CarolShareLink
+import com.reyzie.hymns.carols.ui.share.CarolShareSheet
 import com.reyzie.hymns.interop.ReturnToCallerChip
 import com.reyzie.hymns.carols.data.model.CarolChurch
 import com.reyzie.hymns.carols.data.model.CarolPdf
@@ -111,6 +115,7 @@ fun CommunityCarolsScreen(
     val defaultChurchId by store.defaultChurchId.collectAsState()
     val handoffPending by CarolHandoff.selectionPending.collectAsState()
     val handoffRequest by CarolHandoff.openRequest.collectAsState()
+    val sharedLink by CarolShareHandoff.pending.collectAsState()
 
     var showCreateChurch by rememberSaveable { mutableStateOf(false) }
     var showAddMenu by rememberSaveable { mutableStateOf(false) }
@@ -118,6 +123,7 @@ fun CommunityCarolsScreen(
     var showAddPdf by rememberSaveable { mutableStateOf(false) }
     var editSongTarget by remember { mutableStateOf<CarolSong?>(null) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var showShare by rememberSaveable { mutableStateOf(false) }
     var openSongId by rememberSaveable { mutableStateOf<String?>(null) }
     var openPdfId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -166,6 +172,19 @@ fun CommunityCarolsScreen(
         viewModel.setSelectedChurch(null)
         defaultChurchId?.takeIf { id -> churches.any { it.id == id } }?.let(viewModel::setSelectedChurch)
         CarolHandoff.selectionHandled()
+    }
+
+    // Someone scanned a carol QR code or tapped its link: open that church or song.
+    LaunchedEffect(sharedLink) {
+        val target = sharedLink ?: return@LaunchedEffect
+        val found = viewModel.openShared(target)
+        openPdfId = null
+        viewModel.setSelectedChurch(found.churchId)
+        openSongId = found.songId
+        if (!target.isIn(viewModel.churches.value, viewModel.songs.value)) {
+            scope.launch { snackbar.showSnackbar("That carol couldn't be found. Pull down to sync.") }
+        }
+        CarolShareHandoff.handled()
     }
 
     // The default church comes first in the list.
@@ -233,6 +252,10 @@ fun CommunityCarolsScreen(
                             if (activeChurch != null) viewModel.setSelectedChurch(null) else onBackClick()
                         },
                         onAdd = { showAddMenu = true },
+                        onShare = {
+                            HapticFeedbackManager.smoothClick(context)
+                            showShare = true
+                        },
                     )
                 },
                 snackbarHost = { SnackbarHost(snackbar) },
@@ -304,6 +327,16 @@ fun CommunityCarolsScreen(
         }
     }
 
+    if (showShare) {
+        val church = activeChurch
+        val count = church?.let { c -> songs.count { it.churchId == c.id } } ?: songs.size
+        CarolShareSheet(
+            title = church?.name ?: "Community Carols",
+            subtitle = if (count == 1) "1 carol" else "$count carols",
+            url = CarolShareLink.webUrl(churchId = church?.id),
+            onDismiss = { showShare = false },
+        )
+    }
     if (showCreateChurch) {
         CreateChurchDialog(
             onDismiss = { showCreateChurch = false },
@@ -354,7 +387,15 @@ fun CommunityCarolsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CarolsTopBar(title: String, canAdd: Boolean, canSearch: Boolean, onSearch: () -> Unit, onBack: () -> Unit, onAdd: () -> Unit) {
+private fun CarolsTopBar(
+    title: String,
+    canAdd: Boolean,
+    canSearch: Boolean,
+    onSearch: () -> Unit,
+    onBack: () -> Unit,
+    onAdd: () -> Unit,
+    onShare: () -> Unit,
+) {
     val palette = rememberChristmasPalette()
     TopAppBar(
         title = {
@@ -377,6 +418,9 @@ private fun CarolsTopBar(title: String, canAdd: Boolean, canSearch: Boolean, onS
                 IconButton(onClick = onSearch) {
                     Icon(Icons.Default.Search, contentDescription = "Search this church", tint = palette.ink)
                 }
+            }
+            IconButton(onClick = onShare) {
+                Icon(Icons.Default.QrCode2, contentDescription = "Share with a QR code", tint = palette.ink)
             }
             if (canAdd) {
                 IconButton(onClick = onAdd) {

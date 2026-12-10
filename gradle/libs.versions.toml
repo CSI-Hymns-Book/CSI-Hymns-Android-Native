@@ -23,8 +23,10 @@ firebaseBom = "33.9.0"
 googleServices = "4.4.2"
 coil = "2.6.0"
 adyen = "5.19.0"
+zxing = "3.5.3"
 
 [libraries]
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 adyen-dropin = { group = "com.adyen.checkout", name = "drop-in", version.ref = "adyen" }
 androidx-browser = { group = "androidx.browser", name = "browser", version = "1.8.0" }
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }

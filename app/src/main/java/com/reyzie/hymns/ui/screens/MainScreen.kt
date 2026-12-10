@@ -247,6 +247,18 @@ fun MainScreen(
         }
     }
 
+    // A shared carol link (QR code) was opened.
+    val sharedCarolLink by com.reyzie.hymns.interop.CarolShareHandoff.pending.collectAsState()
+    LaunchedEffect(sharedCarolLink) {
+        if (sharedCarolLink != null) {
+            selectedHymn = null
+            selectedKeerthane = null
+            selectedReaderType = null
+            showSettings = false
+            showChristmasCarols = true
+        }
+    }
+
     var selectedCommonCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
     var showPrivacyCentre by rememberSaveable { mutableStateOf(false) }

@@ -95,6 +95,11 @@ class MainActivity : ComponentActivity() {
         // Handle incoming deep links for OAuth redirects
         supabase.client.handleDeeplinks(intent)
         com.reyzie.hymns.interop.CarolHandoff.handle(this, intent)
+        // Only on a fresh start: a rotation or a return from Recents must not reopen the shared carol.
+        val fromRecents = intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) {
+            com.reyzie.hymns.interop.CarolShareHandoff.handle(intent)
+        }
 
         lifecycleScope.launch {
             InAppUpdateManager.checkSilentlyOnLaunch(this@MainActivity)
@@ -168,6 +173,7 @@ class MainActivity : ComponentActivity() {
         // Handle incoming deep links for OAuth redirects on existing activity
         SupabaseService.getInstance().client.handleDeeplinks(intent)
         com.reyzie.hymns.interop.CarolHandoff.handle(this, intent)
+        com.reyzie.hymns.interop.CarolShareHandoff.handle(intent)
     }
 
     private fun maybeRequestNotificationPermissionOnSecondLaunch() {
