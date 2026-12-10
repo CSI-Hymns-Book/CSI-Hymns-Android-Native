@@ -15,9 +15,9 @@ class SeasonHeroLayoutTest {
     private val eps = 0.001f
 
     @Test
-    fun `hero shows the whole scene when the panel fits`() {
+    fun `hero is a little shorter than the scene when the panel fits`() {
         val h = seasonHeroHeight(width, available, panelHeight = 300f, minimum = 220f)
-        assertEquals(width * 1.2f, h, eps)
+        assertEquals(width * 1.08f, h, eps)
     }
 
     @Test

@@ -11,7 +11,7 @@ internal enum class IntroPhase { NONE, BEFORE, PLAYING, SETTLED }
 internal data class IntroTiming(val fullRateUntil: Float, val flipAt: Float, val settleAt: Float)
 
 internal val TOMB_TIMING = IntroTiming(fullRateUntil = 4.2f, flipAt = 2.4f, settleAt = 4.2f)
-internal val ASCENSION_TIMING = IntroTiming(fullRateUntil = 4.6f, flipAt = 3.2f, settleAt = 14f)
+internal val ASCENSION_TIMING = IntroTiming(fullRateUntil = 7.6f, flipAt = 4.2f, settleAt = 14f)
 
 internal fun introTimingFor(kind: SeasonSceneKind): IntroTiming? = when (kind) {
     SeasonSceneKind.TOMB -> TOMB_TIMING
@@ -66,6 +66,14 @@ internal class SceneClock(private val timing: IntroTiming?, startPhase: IntroPha
     /** Forget the last frame time so a pause does not show up as a jump. */
     fun resetGap() {
         lastNanos = -1L
+    }
+
+    /** Plays the intro again from the start (play button, or coming back to the app). */
+    fun replay() {
+        if (timing == null) return
+        phase = IntroPhase.PLAYING
+        progress = 0f
+        resetGap()
     }
 
     /** Tap during the intro: jump to the end. */

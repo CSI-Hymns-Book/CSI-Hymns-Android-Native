@@ -101,13 +101,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _seasonThemeEnabled.value = enabled
     }
 
-    /** True once this device has played the given one-time intro (Easter dawn, Ascension). */
-    fun hasSeenSeasonIntro(key: String): Boolean = prefs.getBoolean(KEY_SEASON_INTRO_PREFIX + key, false)
-
-    fun markSeasonIntroSeen(key: String) {
-        prefs.edit().putBoolean(KEY_SEASON_INTRO_PREFIX + key, true).apply()
-    }
-
     private fun applySeasonForcePush(serverVersion: Long?) {
         val before = SeasonPushState(_seasonThemeEnabled.value, appConfigRepository.appliedSeasonForcePushVersion())
         val after = before.afterFetch(serverVersion)
@@ -322,6 +315,5 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val KEY_CHRISTMAS_SECRETS = "christmas_secrets_found"
         const val KEY_CHRISTMAS_GIFTS = "christmas_gifts_opened"
         const val KEY_SEASON_THEME = "season_theme"
-        const val KEY_SEASON_INTRO_PREFIX = "season_intro_seen_"
     }
 }

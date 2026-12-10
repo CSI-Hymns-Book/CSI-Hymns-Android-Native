@@ -134,4 +134,20 @@ class SceneMathTest {
         assertEquals(IntroPhase.SETTLED, startPhaseFor(SeasonSceneKind.ASCENSION, intro = true, settled = false, animate = false))
         assertEquals(IntroPhase.SETTLED, startPhaseFor(SeasonSceneKind.ASCENSION, intro = false, settled = true, animate = true))
     }
+
+    @Test
+    fun `replay runs a settled intro again from the start`() {
+        val clock = SceneClock(TOMB_TIMING, IntroPhase.SETTLED)
+        clock.replay()
+        assertEquals(IntroPhase.PLAYING, clock.phase)
+        assertEquals(0f, clock.progress, 0f)
+        assertEquals(false, clock.flipped)
+    }
+
+    @Test
+    fun `replay does nothing for a scene without an intro`() {
+        val clock = SceneClock(null, IntroPhase.PLAYING)
+        clock.replay()
+        assertEquals(IntroPhase.NONE, clock.phase)
+    }
 }

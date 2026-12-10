@@ -2,6 +2,24 @@ package com.reyzie.hymns.ui.season.scene
 
 import android.util.Log
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,6 +99,16 @@ fun SeasonHeroScene(
         }
     }
 
+    val canReplay = intro && animate && introTimingFor(scene) != null
+    fun replay() {
+        if (!canReplay) return
+        clock.replay()
+        touch.lastTouchNanos = System.nanoTime()
+        touch.idle = false
+        publish()
+    }
+    ReplayOnReturn { replay() }
+
     LaunchedEffect(clock, renderer != null, animate, touch.idle) {
         if (renderer == null) return@LaunchedEffect
         if (!animate) {
@@ -94,8 +122,10 @@ fun SeasonHeroScene(
     val sky = remember(scene, clock) {
         placeholderSky(scene, clock.phase == IntroPhase.SETTLED).map { Color(it) }
     }
-    Spacer(
-        modifier
+    Box(modifier) {
+        Spacer(
+            Modifier
+            .fillMaxSize()
             .clipToBounds()
             .pointerInput(clock) {
                 awaitPointerEventScope {
@@ -114,7 +144,52 @@ fun SeasonHeroScene(
                     drawScene(r, painter, frame.t, frame.progress, safeTop.toPx(), SceneFit.CLEARANCE_DP.dp.toPx())
                 }
             },
-    )
+        )
+        if (canReplay && renderer != null) {
+            ReplayButton(onClick = { replay() }, modifier = Modifier.align(Alignment.BottomStart).padding(14.dp))
+        }
+    }
+}
+
+/** Calls [onReturn] when the app comes back to the foreground after being left. */
+@Composable
+private fun ReplayOnReturn(onReturn: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val current by rememberUpdatedState(onReturn)
+    DisposableEffect(lifecycleOwner) {
+        var wasStopped = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) wasStopped = true
+            if (event == Lifecycle.Event.ON_START && wasStopped) {
+                wasStopped = false
+                current()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
+
+/** Small round play button that runs the season intro again. */
+@Composable
+private fun ReplayButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = "Replay animation", role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = "Replay animation", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    }
 }
 
 /** Frame state read only inside the draw lambda, so ticks invalidate drawing, not composition. */

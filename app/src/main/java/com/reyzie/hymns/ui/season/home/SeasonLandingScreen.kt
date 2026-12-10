@@ -31,7 +31,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,8 +74,7 @@ fun SeasonLandingScreen(
     settingsViewModel: SettingsViewModel = viewModel(),
 ) {
     val baseKey = SeasonTexts.present(day).introKey
-    val seenBefore = remember(baseKey) { baseKey != null && settingsViewModel.hasSeenSeasonIntro(baseKey) }
-    var flipped by rememberSaveable(baseKey) { mutableStateOf(seenBefore) }
+    var flipped by remember(baseKey) { mutableStateOf(false) }
     val presentation = SeasonTexts.present(day, introDone = baseKey == null || flipped)
     val colors = presentation.panel.colors()
     val animate = rememberSeasonAnimationAllowed(settingsViewModel)
@@ -89,16 +87,11 @@ fun SeasonLandingScreen(
                 scene = presentation.scene,
                 modifier = Modifier.fillMaxSize(),
                 lentDay = day.lentDay.coerceIn(1, 40),
-                intro = baseKey != null && !seenBefore,
-                settled = (baseKey != null && seenBefore) || presentation.showsAfterState(),
+                // Easter Day and Ascension Day, plus the rest of Ascensiontide.
+                intro = baseKey != null || presentation.showsAfterState(),
                 animate = animate,
                 safeTop = safeTop,
-                onIntroFlip = { done ->
-                    if (done && !flipped) {
-                        flipped = true
-                        baseKey?.let(settingsViewModel::markSeasonIntroSeen)
-                    }
-                },
+                onIntroFlip = { flipped = it },
             )
             HeroOverlay(presentation.emblem, presentation.chip, onMenuClick)
         }

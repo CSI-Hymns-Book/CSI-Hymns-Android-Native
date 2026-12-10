@@ -29,11 +29,16 @@ internal class SceneFit(w: Float, h: Float, safeTop: Float = 0f, keepTop: Float?
 }
 
 /**
- * Portrait hero height (iOS seasonHeroHeight): the whole scene at the screen width, its top running
- * up under the status bar, made shorter only when the panel under it would not fit, and never below
- * [minimum].
+ * Hero height per unit of screen width: a little shorter than the scene (1.2), so the cards under it
+ * sit higher. Only plain sky at the top is cropped; keep-clear content moves down instead.
+ */
+internal const val SEASON_HERO_ASPECT = 1.08f
+
+/**
+ * Portrait hero height (iOS seasonHeroHeight): the screen width times [SEASON_HERO_ASPECT], made
+ * shorter only when the panel under it would not fit, and never below [minimum].
  */
 internal fun seasonHeroHeight(width: Float, available: Float, panelHeight: Float, minimum: Float): Float {
-    val ideal = width * SCENE_H / SCENE_W
+    val ideal = width * SEASON_HERO_ASPECT
     return max(min(ideal, available - panelHeight), minimum)
 }

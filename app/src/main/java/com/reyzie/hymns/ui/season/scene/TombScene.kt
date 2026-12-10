@@ -75,6 +75,9 @@ internal class TombScene(env: SceneEnv) : SceneRenderer {
 
     override fun textures(): List<Bitmap> = listOfNotNull(nightCl, dawnCl, rockN, rockD, stoneN, stoneD, treeN, treeD, grain)
 
+    /** The top of the night moon. The garden (day only) has no moon to protect. */
+    override val keepClearTop: Float? get() = if (rockN == null) null else 50f
+
     override fun draw(p: ScenePainter, t: Float, progress: Float) {
         val pr = progress
         val k = if (rockN == null) 1f else if (rockD == null) 0f else sm(seg(pr, 1.0f, 3.0f))
