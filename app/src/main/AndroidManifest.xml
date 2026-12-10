@@ -93,7 +93,9 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="csihymns" android:host="carol_share" />
             </intent-filter>
-            <intent-filter>
+            <!-- autoVerify opens the web link straight in the app; needs this app in the site's
+                 /.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
