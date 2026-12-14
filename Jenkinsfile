@@ -178,6 +178,22 @@ pipeline {
             }
         }
 
+        stage('Inject Config') {
+            steps {
+                script { env.CURRENT_STAGE = 'Inject Config' }
+                // local.properties is git-ignored; without it the release has no Supabase URL/key and
+                // crashes at launch. Secret file credential holding the same keys as local.properties.
+                withCredentials([
+                    file(
+                        credentialsId: 'csi-hymns-android-local-properties',
+                        variable: 'LOCAL_PROPS'
+                    )
+                ]) {
+                    sh 'cp "$LOCAL_PROPS" local.properties'
+                }
+            }
+        }
+
         stage('Clean') {
             steps {
                 script { env.CURRENT_STAGE = 'Clean' }
@@ -383,7 +399,7 @@ pipeline {
         cleanup {
             sh '''
             rm -f release-keystore.jks
-            rm -f keystore.properties
+            rm -f keystore.properties local.properties
             rm -f ci/build_metadata.env
             rm -f ci/changelog.env
             rm -f ci/changelog_release.txt

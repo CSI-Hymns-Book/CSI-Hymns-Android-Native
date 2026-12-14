@@ -161,6 +161,21 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEa
     }
 }
 
+// A release without the Supabase settings crashes at launch ("Supabase not initialized"), because
+// they come from the git-ignored local.properties. Fail the build instead of shipping that.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        val missing = listOf("SUPABASE_URL", "SUPABASE_ANON_KEY")
+            .filter { properties.getProperty(it).isNullOrBlank() }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Release build is missing ${missing.joinToString()} in local.properties. " +
+                    "On Jenkins, add the csi-hymns-android-local-properties secret file credential."
+            )
+        }
+    }
+}
+
 // CI: expose versionName / versionCode without grepping build files.
 val ciVersionName = android.defaultConfig.versionName.orEmpty()
 val ciVersionCode = android.defaultConfig.versionCode ?: 0
