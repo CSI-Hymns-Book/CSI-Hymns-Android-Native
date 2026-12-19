@@ -13,7 +13,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import android.content.Context
+import android.util.Log
 import com.reyzie.hymns.data.AppSection
+import com.reyzie.hymns.search.SongSearchIndex
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
+
+private const val TAG = "HymnsViewModel"
 
 enum class SortOrder {
     NUMBER, TITLE, METER
@@ -32,6 +40,9 @@ class HymnsViewModel(application: Application) : AndroidViewModel(application) {
             loadHymns()
         }
     }
+
+    private val searchIndex = SearchIndexCache<Hymn>(viewModelScope, { SongSearchIndex.forHymns(it) })
+    private var filterJob: Job? = null
 
     private val _allHymns = MutableStateFlow<List<Hymn>>(emptyList())
     private val _filteredHymns = MutableStateFlow<List<Hymn>>(emptyList())
@@ -89,8 +100,7 @@ class HymnsViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadHymns() {
         viewModelScope.launch {
             _isLoading.value = true
-            val hymns = repository.loadHymns(currentSection)
-            _allHymns.value = hymns
+            setHymns(repository.loadHymns(currentSection))
             applySortAndFilter()
             _currentSectionState.value = currentSection
             _isLoading.value = false
@@ -100,7 +110,7 @@ class HymnsViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun reloadFromLocal() {
         val hymns = repository.loadHymns(currentSection)
         if (hymns.isNotEmpty()) {
-            _allHymns.value = hymns
+            setHymns(hymns)
             applySortAndFilter()
             _currentSectionState.value = currentSection
         }
@@ -122,7 +132,7 @@ class HymnsViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 _syncState.value = com.reyzie.hymns.ui.widgets.SyncState.Success
                 if (result.data.isNotEmpty()) {
-                    _allHymns.value = result.data
+                    setHymns(result.data)
                 }
                 applySortAndFilter()
                 delay(1500)
@@ -152,86 +162,56 @@ class HymnsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun applySortAndFilter() {
-        val currentHymns = _allHymns.value.toMutableList()
-        when (_sortOrder.value) {
-            SortOrder.NUMBER -> currentHymns.sortBy { it.number }
-            SortOrder.TITLE -> currentHymns.sortBy { it.title }
-            SortOrder.METER -> {
-                currentHymns.sortBy { it.signature }
-                groupHymnsBySignature(currentHymns)
-            }
+        _allHymns.value = when (_sortOrder.value) {
+            SortOrder.NUMBER -> _allHymns.value.sortedBy { it.number }
+            SortOrder.TITLE -> _allHymns.value.sortedBy { it.title }
+            SortOrder.METER -> _allHymns.value.sortedBy { it.signature }
         }
-        _allHymns.value = currentHymns
         applyFilter()
     }
 
+    /** Sets a newly loaded song list and starts preparing its search index in the background. */
+    private fun setHymns(hymns: List<Hymn>) {
+        searchIndex.prepare(hymns)
+        _allHymns.value = hymns
+    }
+
+    /**
+     * An empty query shows the sorted list. Otherwise the best matches come first, whatever the
+     * sort; in meter mode they are grouped by meter. Waits for the index if it is still building,
+     * then updates the list by itself.
+     */
     private fun applyFilter() {
-        val query = _searchQuery.value.trim().lowercase()
-        val currentHymns = _allHymns.value
-
-        if (query.isEmpty()) {
-            if (_sortOrder.value == SortOrder.METER) {
-                groupHymnsBySignature(currentHymns)
-            } else {
-                _filteredHymns.value = currentHymns
+        filterJob?.cancel()
+        val query = _searchQuery.value
+        val sorted = _allHymns.value
+        if (query.isBlank()) {
+            showHymns(sorted)
+            return
+        }
+        filterJob = viewModelScope.launch {
+            val results = try {
+                val index = searchIndex.await()
+                if (index == null) sorted else withContext(Dispatchers.Default) { searchOrSorted(index, query, sorted) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "hymn search failed", e)
+                sorted
             }
+            showHymns(results)
+        }
+    }
+
+    private fun showHymns(hymns: List<Hymn>) {
+        if (_sortOrder.value == SortOrder.METER) {
+            val groups = groupBySignature(hymns) { it.signature }
+            _groupedHymns.value = groups
+            _meterKeys.value = groups.keys.sorted()
+            _filteredHymns.value = groups.values.flatten()
         } else {
-            if (_sortOrder.value == SortOrder.METER) {
-                val filteredGroups = mutableMapOf<String, List<Hymn>>()
-                _groupedHymns.value.forEach { (key, hymns) ->
-                    val keyMatches = if (currentSection == AppSection.MT) {
-                        val normKey = key.filter { it.isDigit() }
-                        val normQuery = query.filter { it.isDigit() }
-                        (normKey.isNotEmpty() && normQuery.isNotEmpty() && normKey == normQuery) || key.lowercase().contains(query)
-                    } else {
-                        key.lowercase() == query
-                    }
-                    val matchingHymns = hymns.filter { hymn ->
-                        if (currentSection == AppSection.MT) {
-                            keyMatches
-                        } else {
-                            keyMatches || hymn.title.lowercase().contains(query) ||
-                            hymn.number.toString().contains(query) ||
-                            hymn.kannadaLyrics?.lowercase()?.contains(query) == true
-                        }
-                    }
-                    if (matchingHymns.isNotEmpty()) {
-                        filteredGroups[key] = matchingHymns
-                    }
-                }
-                _groupedHymns.value = filteredGroups
-                _meterKeys.value = filteredGroups.keys.sorted()
-                _filteredHymns.value = filteredGroups.values.flatten()
-            } else {
-                _filteredHymns.value = currentHymns.filter { hymn ->
-                    hymn.title.lowercase().contains(query) ||
-                    hymn.number.toString().contains(query) ||
-                    hymn.signature.lowercase().contains(query) ||
-                    hymn.kannadaLyrics?.lowercase()?.contains(query) == true
-                }
-            }
+            _filteredHymns.value = hymns
         }
-    }
-
-    private fun isTuneReference(part: String): Boolean {
-        if (part.startsWith("(") && part.endsWith(")")) return true
-        return part.matches(Regex("^(Mang\\.T\\.B\\.|M\\.T\\.)\\d.*", RegexOption.IGNORE_CASE))
-    }
-
-    private fun groupHymnsBySignature(hymns: List<Hymn>) {
-        val grouped = mutableMapOf<String, MutableList<Hymn>>()
-        for (hymn in hymns) {
-            val parts = hymn.signature.split(" / ").map { it.trim() }.filter { it.isNotEmpty() }
-            val realMeters = parts.filter { !isTuneReference(it) }
-            val groupKeys = if (realMeters.isNotEmpty()) realMeters else listOf(hymn.signature)
-            
-            for (key in groupKeys) {
-                grouped.getOrPut(key) { mutableListOf() }.add(hymn)
-            }
-        }
-        _groupedHymns.value = grouped
-        _meterKeys.value = grouped.keys.sorted()
-        _filteredHymns.value = grouped.values.flatten()
     }
 
     fun meterIndexForKey(key: String): Int = _groupedHymns.value.keys.toList().let { keys ->

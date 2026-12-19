@@ -9,8 +9,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Android 13+; requested at runtime in MainActivity -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Voice search in the search bars; requested at runtime when the mic is tapped -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <queries>
+        <!-- Android 11+: lets SpeechRecognizer find the device's speech service for voice search -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <!-- Lets this app see only partner apps that declare a "return to caller" screen -->
         <intent>
             <action android:name="com.reyzie.hymns.action.RETURN_TO_CALLER" />

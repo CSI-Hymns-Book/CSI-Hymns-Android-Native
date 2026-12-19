@@ -12,9 +12,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
+import android.util.Log
+import com.reyzie.hymns.search.SongSearchIndex
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
+
+private const val TAG = "KeerthaneViewModel"
 
 class KeerthaneViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = HymnsRepository(application)
+
+    private val searchIndex = SearchIndexCache<Keerthane>(viewModelScope, { SongSearchIndex.forKeerthanes(it) })
+    private var filterJob: Job? = null
 
     private val _allKeerthanes = MutableStateFlow<List<Keerthane>>(emptyList())
     private val _filteredKeerthanes = MutableStateFlow<List<Keerthane>>(emptyList())
@@ -52,8 +63,7 @@ class KeerthaneViewModel(application: Application) : AndroidViewModel(applicatio
     private fun loadKeerthanes() {
         viewModelScope.launch {
             _isLoading.value = true
-            val keerthanes = repository.loadKeerthanes()
-            _allKeerthanes.value = keerthanes
+            setKeerthanes(repository.loadKeerthanes())
             applySortAndFilter()
             _isLoading.value = false
         }
@@ -62,7 +72,7 @@ class KeerthaneViewModel(application: Application) : AndroidViewModel(applicatio
     private suspend fun reloadFromLocal() {
         val keerthanes = repository.loadKeerthanes()
         if (keerthanes.isNotEmpty()) {
-            _allKeerthanes.value = keerthanes
+            setKeerthanes(keerthanes)
             applySortAndFilter()
         }
     }
@@ -79,7 +89,7 @@ class KeerthaneViewModel(application: Application) : AndroidViewModel(applicatio
             } else {
                 _syncState.value = com.reyzie.hymns.ui.widgets.SyncState.Success
                 if (result.data.isNotEmpty()) {
-                    _allKeerthanes.value = result.data
+                    setKeerthanes(result.data)
                 }
                 applySortAndFilter()
                 delay(1500)
@@ -109,71 +119,54 @@ class KeerthaneViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun applySortAndFilter() {
-        val currentKeerthanes = _allKeerthanes.value.toMutableList()
-        when (_sortOrder.value) {
-            SortOrder.NUMBER -> currentKeerthanes.sortBy { it.number }
-            SortOrder.TITLE -> currentKeerthanes.sortBy { it.title }
-            SortOrder.METER -> {
-                currentKeerthanes.sortBy { it.signature }
-                groupKeerthanesBySignature(currentKeerthanes)
-            }
+        _allKeerthanes.value = when (_sortOrder.value) {
+            SortOrder.NUMBER -> _allKeerthanes.value.sortedBy { it.number }
+            SortOrder.TITLE -> _allKeerthanes.value.sortedBy { it.title }
+            SortOrder.METER -> _allKeerthanes.value.sortedBy { it.signature }
         }
-        _allKeerthanes.value = currentKeerthanes
         applyFilter()
     }
 
+    /** Sets a newly loaded song list and starts preparing its search index in the background. */
+    private fun setKeerthanes(keerthanes: List<Keerthane>) {
+        searchIndex.prepare(keerthanes)
+        _allKeerthanes.value = keerthanes
+    }
+
+    /**
+     * An empty query shows the sorted list. Otherwise the best matches (number, title, meter or
+     * lyrics) come first, whatever the sort; in meter mode they are grouped by meter. Waits for
+     * the index if it is still building, then updates the list by itself.
+     */
     private fun applyFilter() {
-        val query = _searchQuery.value.trim().lowercase()
-        val currentKeerthanes = _allKeerthanes.value
-
-        if (query.isEmpty()) {
-            if (_sortOrder.value == SortOrder.METER) {
-                groupKeerthanesBySignature(currentKeerthanes)
-            } else {
-                _filteredKeerthanes.value = currentKeerthanes
+        filterJob?.cancel()
+        val query = _searchQuery.value
+        val sorted = _allKeerthanes.value
+        if (query.isBlank()) {
+            showKeerthanes(sorted)
+            return
+        }
+        filterJob = viewModelScope.launch {
+            val results = try {
+                val index = searchIndex.await()
+                if (index == null) sorted else withContext(Dispatchers.Default) { searchOrSorted(index, query, sorted) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "keerthane search failed", e)
+                sorted
             }
+            showKeerthanes(results)
+        }
+    }
+
+    private fun showKeerthanes(keerthanes: List<Keerthane>) {
+        if (_sortOrder.value == SortOrder.METER) {
+            val groups = groupBySignature(keerthanes) { it.signature }
+            _groupedKeerthanes.value = groups
+            _filteredKeerthanes.value = groups.values.flatten()
         } else {
-            if (_sortOrder.value == SortOrder.METER) {
-                val filteredGroups = mutableMapOf<String, List<Keerthane>>()
-                _groupedKeerthanes.value.forEach { (key, keerthanes) ->
-                    val keyMatches = key.lowercase() == query
-                    val matchingKeerthanes = keerthanes.filter { k ->
-                        keyMatches || k.title.lowercase().contains(query) ||
-                        k.number.toString().contains(query)
-                    }
-                    if (matchingKeerthanes.isNotEmpty()) {
-                        filteredGroups[key] = matchingKeerthanes
-                    }
-                }
-                _groupedKeerthanes.value = filteredGroups
-                _filteredKeerthanes.value = filteredGroups.values.flatten()
-            } else {
-                _filteredKeerthanes.value = currentKeerthanes.filter { k ->
-                    k.title.lowercase().contains(query) ||
-                    k.number.toString().contains(query) ||
-                    k.signature.lowercase().contains(query)
-                }
-            }
+            _filteredKeerthanes.value = keerthanes
         }
-    }
-
-    private fun isTuneReference(part: String): Boolean {
-        if (part.startsWith("(") && part.endsWith(")")) return true
-        return part.matches(Regex("^(Mang\\.T\\.B\\.|M\\.T\\.)\\d.*", RegexOption.IGNORE_CASE))
-    }
-
-    private fun groupKeerthanesBySignature(keerthanes: List<Keerthane>) {
-        val grouped = mutableMapOf<String, MutableList<Keerthane>>()
-        for (k in keerthanes) {
-            val parts = k.signature.split(" / ").map { it.trim() }.filter { it.isNotEmpty() }
-            val realMeters = parts.filter { !isTuneReference(it) }
-            val groupKeys = if (realMeters.isNotEmpty()) realMeters else listOf(k.signature)
-            
-            for (key in groupKeys) {
-                grouped.getOrPut(key) { mutableListOf() }.add(k)
-            }
-        }
-        _groupedKeerthanes.value = grouped
-        _filteredKeerthanes.value = grouped.values.flatten()
     }
 }

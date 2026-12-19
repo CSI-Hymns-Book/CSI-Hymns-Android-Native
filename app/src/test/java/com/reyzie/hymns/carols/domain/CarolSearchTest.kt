@@ -110,6 +110,13 @@ class CarolSearchTest {
     }
 
     @Test
+    fun `Hindi script is read as Kannada`() {
+        assertEquals(CarolSearch.skeleton("ಯೇಸು"), CarolSearch.skeleton("येसु"))
+        assertEquals("12", CarolSearch.skeleton("१२"))
+        assertEquals(listOf("2"), ids("येसु"))
+    }
+
+    @Test
     fun `an edited song is searched by its new text`() {
         val before = song("9", "Old title", kannada = "ಹಳೆಯ")
         assertTrue(CarolSearch.matches(before, "old title"))

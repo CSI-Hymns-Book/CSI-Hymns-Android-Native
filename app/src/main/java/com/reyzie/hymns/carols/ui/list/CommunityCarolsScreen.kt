@@ -100,6 +100,7 @@ fun CommunityCarolsScreen(
     val churches by viewModel.churches.collectAsState()
     val songs by viewModel.songs.collectAsState()
     val pdfs by viewModel.pdfs.collectAsState()
+    val songIndex by viewModel.songSearchIndex.collectAsState()
     val isInitialLoading by viewModel.isInitialLoading.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
     val query by viewModel.searchQuery.collectAsState()
@@ -191,12 +192,15 @@ fun CommunityCarolsScreen(
     val filteredChurches = remember(churches, songs, pdfs, query, defaultChurchId) {
         viewModel.filteredChurches(churches, songs, pdfs).sortedByDescending { it.id == defaultChurchId }
     }
-    val churchSongs = remember(selectedChurchId, songs, query, sortOrder) {
+    val churchSongs = remember(selectedChurchId, songs, songIndex, query, sortOrder) {
         selectedChurchId?.let { viewModel.filteredSongs(it) }.orEmpty()
     }
     val churchPdfs = remember(selectedChurchId, pdfs, query, sortOrder) {
         selectedChurchId?.let { viewModel.filteredPdfs(it) }.orEmpty()
     }
+    // While searching, the best-matching carols from every church come above the churches.
+    val songMatches = remember(songs, songIndex, query) { viewModel.matchingSongs(songs, songIndex) }
+    val churchNames = remember(churches) { churches.associate { it.id to it.name } }
     val favouriteSongs = remember(songs, favouriteIds) { songs.filter { it.id in favouriteIds } }
     val recentSongs = remember(songs, recentIds) { recentIds.mapNotNull { id -> songs.find { it.id == id } } }
     val openSong = songs.find { it.id == openSongId }
@@ -213,6 +217,8 @@ fun CommunityCarolsScreen(
             activeChurch = activeChurch,
             contentTab = contentTab,
             churches = filteredChurches,
+            songMatches = songMatches,
+            churchNames = churchNames,
             churchSongs = churchSongs,
             churchPdfs = churchPdfs,
             favouriteSongs = if (query.isBlank()) favouriteSongs else emptyList(),
@@ -512,6 +518,8 @@ private fun CarolsListPane(
     activeChurch: CarolChurch?,
     contentTab: CarolContentTab,
     churches: List<CarolChurch>,
+    songMatches: List<CarolSong>,
+    churchNames: Map<String, String>,
     churchSongs: List<CarolSong>,
     churchPdfs: List<CarolPdf>,
     favouriteSongs: List<CarolSong>,
@@ -531,9 +539,24 @@ private fun CarolsListPane(
     PullToRefreshBox(isRefreshing = isSyncing, onRefresh = onRefresh, modifier = modifier) {
         when {
             isLoading -> CarolsShimmer()
-            activeChurch == null && churches.isEmpty() -> emptyState()
+            activeChurch == null && query.isNotBlank() && churches.isEmpty() && songMatches.isEmpty() ->
+                NoCarolMatches(query)
+            activeChurch == null && churches.isEmpty() && songMatches.isEmpty() -> emptyState()
             activeChurch == null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
-                item(key = "your-carols") { YourCarolsStrip(favouriteSongs, recentSongs, onOpenSong) }
+                if (query.isBlank()) {
+                    item(key = "your-carols") { YourCarolsStrip(favouriteSongs, recentSongs, onOpenSong) }
+                } else if (songMatches.isNotEmpty()) {
+                    item(key = "songs-heading") { CarolsSectionHeading("Songs") }
+                    items(songMatches, key = { "match-${it.id}" }) { song ->
+                        MatchingSongRow(
+                            song = song,
+                            churchName = churchNames[song.churchId].orEmpty(),
+                            isFavourite = song.id in favouriteIds,
+                            onOpen = { onOpenSong(song) },
+                        )
+                    }
+                    if (churches.isNotEmpty()) item(key = "churches-heading") { CarolsSectionHeading("Churches") }
+                }
                 items(churches, key = { it.id }) { church ->
                     val (songCount, pdfCount) = churchStats(church.id)
                     ChurchListCard(
@@ -574,6 +597,32 @@ private fun CarolsListPane(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Nothing matched the search on the church list: suggest another line or the other language. */
+@Composable
+private fun NoCarolMatches(query: String) {
+    val palette = rememberChristmasPalette()
+    // A scrollable list so pull-to-refresh still works.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 32.dp, top = 48.dp, end = 32.dp)) {
+        item {
+            Text(
+                "No carols match \u201C$query\u201D.",
+                color = palette.inkMuted,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Try saying a different line, or switch the language next to the mic.",
+                color = palette.inkMuted.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

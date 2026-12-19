@@ -11,11 +11,19 @@ import com.reyzie.hymns.carols.data.model.CarolSong
 import com.reyzie.hymns.carols.data.repository.CarolsRepository
 import com.reyzie.hymns.carols.domain.CarolSearch
 import com.reyzie.hymns.carols.domain.CarolShareTarget
+import com.reyzie.hymns.carols.domain.CarolSongMatches
 import com.reyzie.hymns.carols.domain.CarolsPermissions
 import com.reyzie.hymns.data.SupabaseService
+import com.reyzie.hymns.search.SongSearchIndex
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -33,6 +41,18 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
     val churches = repository.churches
     val songs = repository.songs
     val pdfs = repository.pdfs
+
+    /**
+     * Ranked search over every church's songs, rebuilt off the main thread whenever the songs
+     * change. Null while it builds (searches then fall back to [CarolSearch]).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val songSearchIndex: StateFlow<SongSearchIndex<CarolSong>?> = songs
+        .transformLatest { list ->
+            emit(null)
+            emit(buildSongIndex(list))
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _isInitialLoading = MutableStateFlow(!repository.hasLocalData())
     private val _isSyncing = MutableStateFlow(false)
@@ -305,8 +325,14 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         }.sortedBy { it.name.lowercase() }
     }
 
+    /** Carols from every church matching the search, best first (at most 40); empty when not searching. */
+    fun matchingSongs(allSongs: List<CarolSong>, index: SongSearchIndex<CarolSong>?): List<CarolSong> =
+        CarolSongMatches.acrossChurches(allSongs, index, _searchQuery.value)
+
+    /** A church's songs: ranked best first while searching, otherwise in the chosen order. */
     fun filteredSongs(churchId: String): List<CarolSong> {
         val q = _searchQuery.value.trim()
+        CarolSongMatches.inChurch(churchId, songSearchIndex.value, q)?.let { return it }
         val list = CarolSearch.filterSongs(repository.songsForChurch(churchId), q)
         return when (_sortOrder.value) {
             CarolSortOrder.NEWEST -> list.sortedByDescending { it.updatedAt ?: it.createdAt }
@@ -335,5 +361,14 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         val songCount = allSongs.count { it.churchId == churchId }
         val pdfCount = allPdfs.count { it.churchId == churchId }
         return songCount to pdfCount
+    }
+
+    private suspend fun buildSongIndex(list: List<CarolSong>): SongSearchIndex<CarolSong>? = try {
+        withContext(Dispatchers.Default) { SongSearchIndex.forCarols(list) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "building the carol search index failed", e)
+        null
     }
 }

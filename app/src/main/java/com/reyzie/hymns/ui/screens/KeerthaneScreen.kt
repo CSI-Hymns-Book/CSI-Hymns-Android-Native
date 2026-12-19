@@ -7,11 +7,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
@@ -36,11 +34,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import com.reyzie.hymns.ui.christmas.landing.StarLanternIcon
-import com.reyzie.hymns.ui.christmas.lists.CHRISTMAS_FIELD_CORNER_DP
-import com.reyzie.hymns.ui.christmas.lists.ChristmasFieldShape
 import com.reyzie.hymns.ui.christmas.lists.ChristmasListBackdrop
 import com.reyzie.hymns.ui.christmas.lists.ChristmasSongRow
-import com.reyzie.hymns.ui.christmas.lists.christmasGlass
 import com.reyzie.hymns.ui.christmas.lists.isChristmasLook
 import com.reyzie.hymns.ui.christmas.rememberChristmasPalette
 import androidx.compose.ui.unit.sp
@@ -102,42 +97,12 @@ fun KeerthaneScreen(
             ) {
                 if (!isLandscape) {
                     // Modern Search Bar (Portrait Static)
-                    Surface(
-                        color = if (christmasLook) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .then(if (christmasLook) Modifier.christmasGlass(ChristmasFieldShape, CHRISTMAS_FIELD_CORNER_DP, high = true) else Modifier)
-                    ) {
-                        TextField(
-                            value = searchQuery,
-                            onValueChange = { viewModel.onSearchQueryChanged(it) },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Search number, title, meter…", style = MaterialTheme.typography.bodyMedium, maxLines = 1) },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { 
-                                        HapticFeedbackManager.smoothClick(context)
-                                        viewModel.clearSearch() 
-                                    }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear", tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                            },
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                disabledContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                            ),
-                            singleLine = true,
-                            maxLines = 1,
-                            textStyle = MaterialTheme.typography.bodyLarge
-                        )
-                    }
+                    SongSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { viewModel.onSearchQueryChanged(it) },
+                        onClear = { viewModel.clearSearch() },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
 
                     StandardButtonGroup(
                         buttonCount = 3,
@@ -197,42 +162,12 @@ fun KeerthaneScreen(
                             )
                         }
                         item {
-                            Surface(
-                                color = if (christmasLook) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(28.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp)
-                                    .then(if (christmasLook) Modifier.christmasGlass(ChristmasFieldShape, CHRISTMAS_FIELD_CORNER_DP, high = true) else Modifier)
-                            ) {
-                                TextField(
-                                    value = searchQuery,
-                                    onValueChange = { viewModel.onSearchQueryChanged(it) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    placeholder = { Text("Search number, title, meter…", style = MaterialTheme.typography.bodyMedium, maxLines = 1) },
-                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                                    trailingIcon = {
-                                        if (searchQuery.isNotEmpty()) {
-                                            IconButton(onClick = { 
-                                                HapticFeedbackManager.smoothClick(context)
-                                                viewModel.clearSearch() 
-                                            }) {
-                                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = MaterialTheme.colorScheme.primary)
-                                            }
-                                        }
-                                    },
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = Color.Transparent,
-                                        unfocusedContainerColor = Color.Transparent,
-                                        disabledContainerColor = Color.Transparent,
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent,
-                                    ),
-                                    singleLine = true,
-                                    maxLines = 1,
-                                    textStyle = MaterialTheme.typography.bodyLarge
-                                )
-                            }
+                            SongSearchBar(
+                                query = searchQuery,
+                                onQueryChange = { viewModel.onSearchQueryChanged(it) },
+                                onClear = { viewModel.clearSearch() },
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
                         }
                         item {
                             StandardButtonGroup(
