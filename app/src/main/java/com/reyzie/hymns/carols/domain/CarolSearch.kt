@@ -1,6 +1,7 @@
 package com.reyzie.hymns.carols.domain
 
 import com.reyzie.hymns.carols.data.model.CarolSong
+import com.reyzie.hymns.search.IndicScript
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -52,7 +53,7 @@ object CarolSearch {
     fun consonantSkeleton(text: String): String = skeleton(text).replace(VOWELS, "")
 
     private fun matchEntry(entry: Entry, query: String): Boolean {
-        val q = query.trim().lowercase(Locale.ROOT)
+        val q = IndicScript.toKannada(query).trim().lowercase(Locale.ROOT)
         if (entry.plain.any { it.contains(q) }) return true
         val key = skeleton(query)
         if (key.isNotEmpty() && entry.keys.any { it.contains(key) }) return true
@@ -86,7 +87,10 @@ object CarolSearch {
     private val VOWELS = Regex("[aeiou]")
 }
 
-/** Kannada script to a simple roman spelling. Anything that is not Kannada passes through. */
+/**
+ * Kannada script to a simple roman spelling. Hindi script (Devanagari) is read as Kannada first, so
+ * speech a recognizer wrote in Hindi letters spells the same. Anything else passes through.
+ */
 internal object KannadaTransliterator {
     private val independentVowels = mapOf(
         0x0C85 to "a", 0x0C86 to "aa", 0x0C87 to "i", 0x0C88 to "ii", 0x0C89 to "u", 0x0C8A to "uu",
@@ -120,7 +124,7 @@ internal object KannadaTransliterator {
     fun transliterate(text: String): String {
         val out = StringBuilder(text.length * 2)
         var pendingA = false
-        val points = text.codePoints().toArray()
+        val points = IndicScript.toKannada(text).codePoints().toArray()
         fun flushA() { if (pendingA) { out.append('a'); pendingA = false } }
         for ((index, cp) in points.withIndex()) {
             when {

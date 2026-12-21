@@ -14,4 +14,6 @@ data class CarolSong(
     @SerialName("created_by_user_id") val createdByUserId: String,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("lyrics_by") val lyricsBy: String? = null,
+    @SerialName("music_by") val musicBy: String? = null,
 )

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -59,7 +60,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reyzie.hymns.carols.data.local.CarolReaderStore
 import com.reyzie.hymns.carols.data.model.CarolSong
+import com.reyzie.hymns.carols.domain.CarolShareLink
 import com.reyzie.hymns.carols.domain.CarolTextScale
+import com.reyzie.hymns.carols.ui.share.CarolShareSheet
 import com.reyzie.hymns.carols.domain.splitBilingualLyrics
 import com.reyzie.hymns.carols.domain.splitStanzas
 import com.reyzie.hymns.interop.ReturnToCallerChip
@@ -103,6 +106,7 @@ fun CarolSongDetailScreen(
     val current = pages[currentIndex]
     val languages = remember { mutableStateMapOf<String, CarolLanguage>() }
     var presenting by rememberSaveable { mutableStateOf(false) }
+    var sharing by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(current.id) { store.markViewed(current.id) }
 
@@ -131,6 +135,7 @@ fun CarolSongDetailScreen(
                     onTextScale = { store.setTextScale(it) },
                     onPresent = { presenting = true },
                     onEdit = { onEdit(current) },
+                    onShare = { sharing = true },
                 )
             },
         ) { padding ->
@@ -179,6 +184,14 @@ fun CarolSongDetailScreen(
                 )
             }
         }
+        if (sharing) {
+            CarolShareSheet(
+                title = current.title,
+                subtitle = churchName,
+                url = CarolShareLink.webUrl(churchId = current.churchId, songId = current.id),
+                onDismiss = { sharing = false },
+            )
+        }
         if (presenting) {
             val stanzas = remember(current.id, current.lyrics, languages[current.id]) { presentStanzas(current, languages[current.id]) }
             CarolPresenter(current.title, stanzas, palette, onClose = { presenting = false })
@@ -220,6 +233,7 @@ private fun CarolReaderTopBar(
     onTextScale: (Float) -> Unit,
     onPresent: () -> Unit,
     onEdit: () -> Unit,
+    onShare: () -> Unit,
 ) {
     TopAppBar(
         title = { Text(title, maxLines = 1, color = palette.ink, overflow = TextOverflow.Ellipsis) },
@@ -240,7 +254,7 @@ private fun CarolReaderTopBar(
             IconButton(onClick = onPresent) {
                 Icon(Icons.Default.Slideshow, contentDescription = "Present verse by verse", tint = palette.ink)
             }
-            if (canEdit) ReaderOverflow(palette, onEdit)
+            ReaderOverflow(palette, canEdit, onShare, onEdit)
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
@@ -289,9 +303,9 @@ private fun TextSizeButton(palette: ChristmasPalette, scale: Float, previewLine:
     }
 }
 
-/** Three-dot menu in the reader's top bar, shown only to people who may edit the song. */
+/** Three-dot menu in the reader's top bar: share the carol, and edit it for people allowed to. */
 @Composable
-private fun ReaderOverflow(palette: ChristmasPalette, onEdit: () -> Unit) {
+private fun ReaderOverflow(palette: ChristmasPalette, canEdit: Boolean, onShare: () -> Unit, onEdit: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -299,13 +313,23 @@ private fun ReaderOverflow(palette: ChristmasPalette, onEdit: () -> Unit) {
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text("Edit song") },
-                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                text = { Text("Share with QR code") },
+                leadingIcon = { Icon(Icons.Default.QrCode2, contentDescription = null) },
                 onClick = {
                     open = false
-                    onEdit()
+                    onShare()
                 },
             )
+            if (canEdit) {
+                DropdownMenuItem(
+                    text = { Text("Edit song") },
+                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        onEdit()
+                    },
+                )
+            }
         }
     }
 }

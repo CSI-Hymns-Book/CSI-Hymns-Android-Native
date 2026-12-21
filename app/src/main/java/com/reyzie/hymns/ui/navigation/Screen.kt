@@ -26,12 +26,9 @@ val mainNavScreens = listOf(
     Screen.Categories
 )
 
-val christmasNavScreens = listOf(
-    Screen.Hymns,
-    Screen.Service,
-    Screen.Categories
-)
+// Christmas mode uses the same tabs as regular mode; only the look differs.
+val christmasNavScreens = mainNavScreens
 
 val mainScreens = mainNavScreens + Screen.Favorites
 
-val christmasMainScreens = christmasNavScreens + Screen.Favorites
+val christmasMainScreens = mainScreens

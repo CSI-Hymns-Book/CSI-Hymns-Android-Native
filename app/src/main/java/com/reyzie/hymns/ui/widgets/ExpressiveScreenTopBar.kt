@@ -1,6 +1,13 @@
 package com.reyzie.hymns.ui.widgets
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import com.reyzie.hymns.ui.season.CurrentSeasonBadge
+import com.reyzie.hymns.ui.season.LocalSeasonDay
+import com.reyzie.hymns.ui.season.SeasonTopStrip
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
@@ -39,8 +46,16 @@ fun ExpressiveScreenTopBar(
 ) {
     val context = LocalContext.current
     val christmasLook = isChristmasLook()
+    val seasonLook = !christmasLook && LocalSeasonDay.current != null
+    Box(modifier) {
+    if (seasonLook) {
+        SeasonTopStrip(
+            height = SEASON_BAR_HEIGHT + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+            modifier = Modifier.matchParentSize(),
+        )
+    }
     TopAppBar(
-        modifier = modifier.windowInsetsPadding(WindowInsets.statusBars),
+        modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
         title = {
             if (christmasLook) {
                 ChristmasTitle(title)
@@ -68,7 +83,10 @@ fun ExpressiveScreenTopBar(
                 Icon(navigationIcon, contentDescription = "Navigation Icon")
             }
         },
-        actions = { actions() },
+        actions = {
+            if (seasonLook) CurrentSeasonBadge(Modifier.padding(end = 6.dp))
+            actions()
+        },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
             scrolledContainerColor = Color.Transparent,
@@ -76,7 +94,10 @@ fun ExpressiveScreenTopBar(
             navigationIconContentColor = MaterialTheme.colorScheme.onSurface
         )
     )
+    }
 }
+
+private val SEASON_BAR_HEIGHT = 64.dp
 
 /** Christmas title: the display serif with a small gold star before it. */
 @Composable

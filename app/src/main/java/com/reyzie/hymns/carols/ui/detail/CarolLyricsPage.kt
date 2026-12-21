@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reyzie.hymns.carols.data.model.CarolSong
+import com.reyzie.hymns.carols.domain.creditLines
 import com.reyzie.hymns.carols.domain.splitBilingualLyrics
 import com.reyzie.hymns.carols.domain.splitStanzas
 import com.reyzie.hymns.ui.christmas.ChristmasDisplayFont
@@ -165,6 +166,15 @@ private fun SongHeader(song: CarolSong, churchName: String, palette: ChristmasPa
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        creditLines(song).forEach { (label, name) ->
+            Text(
+                "$label · $name",
+                color = palette.inkMuted,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
     }

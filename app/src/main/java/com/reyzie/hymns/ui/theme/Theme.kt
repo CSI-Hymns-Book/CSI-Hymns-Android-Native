@@ -2,6 +2,7 @@
 
 package com.reyzie.hymns.ui.theme
 
+import com.reyzie.hymns.ui.season.toColorScheme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -240,6 +241,7 @@ fun CSIHymnsBookTheme(
     seedColor: Color? = null,
     dynamicColor: Boolean = true,
     isChristmasMode: Boolean = false,
+    seasonDay: com.reyzie.hymns.ui.season.SeasonDay? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -294,6 +296,12 @@ fun CSIHymnsBookTheme(
                     outline = Color(0xFF74809A)
                 )
             }
+        }
+        // 0b. Lent to Pentecost season override (Christmas always wins)
+        seasonDay != null -> {
+            com.reyzie.hymns.ui.season.seasonPalette(seasonDay.season)
+                .tones(darkTheme)
+                .toColorScheme(darkTheme)
         }
         // 1. Seed Color (Custom Accent Color) is provided and takes precedence over default System dynamic scheme if selected
         seedColor != null -> {
@@ -357,7 +365,10 @@ fun CSIHymnsBookTheme(
         LocalChristmasStyle.current.copy(isEnabled = false)
     }
 
-    CompositionLocalProvider(LocalChristmasStyle provides christmasStyle) {
+    CompositionLocalProvider(
+        LocalChristmasStyle provides christmasStyle,
+        com.reyzie.hymns.ui.season.LocalSeasonDay provides seasonDay.takeIf { !isChristmasMode },
+    ) {
         MaterialExpressiveTheme(
             colorScheme = finalColorScheme,
             typography = Typography,

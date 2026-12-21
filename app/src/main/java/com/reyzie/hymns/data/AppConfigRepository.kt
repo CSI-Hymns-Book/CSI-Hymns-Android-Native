@@ -1,6 +1,7 @@
 package com.reyzie.hymns.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,7 +38,13 @@ data class RemoteAppConfig(
     /** Bumped by an admin to make every device re-download MIDI tunes and the tune list. */
     val midiRefreshVersion: String? = null,
     /** Android package names allowed to open Carols and be returned to (see CarolInterop). */
-    val interopAllowedAndroid: String? = null
+    val interopAllowedAndroid: String? = null,
+    /** Bumped by an admin to force the server's Christmas value onto every device once. */
+    val christmasForcePushVersion: Long? = null,
+    /** Lent-to-Pentecost theme: "auto", "off" or a season name to force (see SeasonMode). */
+    val seasonMode: String? = null,
+    /** Bumped by an admin to switch the season theme back on for users who turned it off. */
+    val seasonForcePushVersion: Long? = null
 ) {
     val githubToken: String? get() = githubMidiToken
     val parsedMidiHymns: Set<String> by lazy { parseMeters(midiHymnsRanges) }
@@ -68,7 +75,10 @@ data class RemoteAppConfig(
         masterRootPasscode = masterRootPasscode ?: previous.masterRootPasscode,
         presenterModeEnabled = presenterModeEnabled ?: previous.presenterModeEnabled,
         midiRefreshVersion = midiRefreshVersion ?: previous.midiRefreshVersion,
-        interopAllowedAndroid = interopAllowedAndroid ?: previous.interopAllowedAndroid
+        interopAllowedAndroid = interopAllowedAndroid ?: previous.interopAllowedAndroid,
+        christmasForcePushVersion = christmasForcePushVersion ?: previous.christmasForcePushVersion,
+        seasonMode = seasonMode ?: previous.seasonMode,
+        seasonForcePushVersion = seasonForcePushVersion ?: previous.seasonForcePushVersion
     )
 
     override fun toString(): String {
@@ -140,52 +150,68 @@ object AppConfigKeys {
     const val PRESENTER_MODE_ENABLED = "presenter_mode_enabled"
     const val MIDI_REFRESH_VERSION = "midi_refresh_version"
     const val INTEROP_ALLOWED_ANDROID = "interop_allowed_android"
+    const val CHRISTMAS_FORCE_PUSH_VERSION = "christmas_force_push_version"
+    const val SEASON_MODE = "season_mode"
+    const val SEASON_FORCE_PUSH_VERSION = "season_force_push_version"
+
+    /** Every key [AppConfigRepository.fetchRemoteConfig] asks the server for. */
+    internal val FETCHED: List<String> = listOf(
+        IS_CHRISTMAS_TIME,
+        FORCE_UPDATE_ENABLED,
+        FORCE_UPDATE_MIN_VERSION,
+        FORCE_UPDATE_MIN_BUILD_NUMBER,
+        FORCE_UPDATE_MESSAGE,
+        FORCE_UPDATE_ANDROID_STORE_URL,
+        CAST_ENABLED,
+        CAST_APP_ID,
+        CAST_RECEIVER_URL,
+        PAGE_FLIP_VISIBLE,
+        ADMIN_EMAILS,
+        GITHUB_MIDI_TOKEN,
+        GITHUB_TOKEN,
+        IS_MANGALORE_HYMNS_ENABLED,
+        MIDI_HYMNS_RANGES,
+        MIDI_KEERTHANES_RANGES,
+        DISABLE_OGG_FALLBACK,
+        AUDIO_BACKUP_URL,
+        IS_ADYEN_ENABLED,
+        IS_RAZORPAY_ENABLED,
+        PAYMENTS_ENABLED,
+        MASTER_ROOT_PASSCODE,
+        PRESENTER_MODE_ENABLED,
+        MIDI_REFRESH_VERSION,
+        INTEROP_ALLOWED_ANDROID,
+        CHRISTMAS_FORCE_PUSH_VERSION,
+        SEASON_MODE,
+        SEASON_FORCE_PUSH_VERSION
+    )
 }
 
-class AppConfigRepository(
-    private val appConfigService: AppConfigService = AppConfigService(),
-    context: Context? = null
+/** Trimmed text value of an app_config row, or null when missing or blank. */
+internal fun parseConfigText(raw: String?): String? = raw?.trim()?.takeIf { it.isNotEmpty() }
+
+/** Whole-number value of an app_config row (e.g. a push version), or null when missing or not a number. */
+internal fun parseConfigLong(raw: String?): Long? = raw?.trim()?.toLongOrNull()
+
+class AppConfigRepository internal constructor(
+    private val appConfigService: AppConfigService,
+    private val prefs: SharedPreferences?,
 ) {
-    private val prefs = context?.getSharedPreferences("settings_prefs", Context.MODE_PRIVATE)
+    constructor(appConfigService: AppConfigService = AppConfigService(), context: Context? = null) :
+        this(appConfigService, context?.getSharedPreferences("settings_prefs", Context.MODE_PRIVATE))
 
     companion object {
         private const val PREF_CHRISTMAS_REMOTE = "is_christmas_time_remote"
         private const val PREF_MANGALORE_REMOTE = "is_mangalore_hymns_enabled_remote"
         private const val PREF_MANUAL_CHRISTMAS_OVERRIDE = "manual_christmas_override"
+        private const val PREF_CHRISTMAS_FORCE_PUSH_APPLIED = "christmas_force_push_applied"
+        private const val PREF_SEASON_FORCE_PUSH_APPLIED = "season_force_push_applied"
         /** Default accent — matches Theme.kt BaselineBlueSeed / Blue40 */
         const val DEFAULT_THEME_COLOR = 0xFF0061A4.toInt()
     }
 
     suspend fun fetchRemoteConfig(): RemoteAppConfig {
-        val raw = appConfigService.fetch(
-            listOf(
-                AppConfigKeys.IS_CHRISTMAS_TIME,
-                AppConfigKeys.FORCE_UPDATE_ENABLED,
-                AppConfigKeys.FORCE_UPDATE_MIN_VERSION,
-                AppConfigKeys.FORCE_UPDATE_MIN_BUILD_NUMBER,
-                AppConfigKeys.FORCE_UPDATE_MESSAGE,
-                AppConfigKeys.FORCE_UPDATE_ANDROID_STORE_URL,
-                AppConfigKeys.CAST_ENABLED,
-                AppConfigKeys.CAST_APP_ID,
-                AppConfigKeys.CAST_RECEIVER_URL,
-                AppConfigKeys.PAGE_FLIP_VISIBLE,
-                AppConfigKeys.ADMIN_EMAILS,
-                AppConfigKeys.GITHUB_MIDI_TOKEN,
-                AppConfigKeys.GITHUB_TOKEN,
-                AppConfigKeys.IS_MANGALORE_HYMNS_ENABLED,
-                AppConfigKeys.MIDI_HYMNS_RANGES,
-                AppConfigKeys.MIDI_KEERTHANES_RANGES,
-                AppConfigKeys.DISABLE_OGG_FALLBACK,
-                AppConfigKeys.AUDIO_BACKUP_URL,
-                AppConfigKeys.IS_ADYEN_ENABLED,
-                AppConfigKeys.IS_RAZORPAY_ENABLED,
-                AppConfigKeys.PAYMENTS_ENABLED,
-                AppConfigKeys.MASTER_ROOT_PASSCODE,
-                AppConfigKeys.PRESENTER_MODE_ENABLED,
-                AppConfigKeys.MIDI_REFRESH_VERSION,
-                AppConfigKeys.INTEROP_ALLOWED_ANDROID
-            )
-        )
+        val raw = appConfigService.fetch(AppConfigKeys.FETCHED)
 
         val remoteConfig = RemoteAppConfig(
             isChristmasTime = appConfigService.parseBoolean(raw[AppConfigKeys.IS_CHRISTMAS_TIME]),
@@ -212,7 +238,10 @@ class AppConfigRepository(
             masterRootPasscode = raw[AppConfigKeys.MASTER_ROOT_PASSCODE]?.trim()?.takeIf { it.isNotEmpty() },
             presenterModeEnabled = appConfigService.parseBoolean(raw[AppConfigKeys.PRESENTER_MODE_ENABLED]),
             midiRefreshVersion = raw[AppConfigKeys.MIDI_REFRESH_VERSION]?.trim()?.takeIf { it.isNotEmpty() },
-            interopAllowedAndroid = raw[AppConfigKeys.INTEROP_ALLOWED_ANDROID]?.trim()?.takeIf { it.isNotEmpty() }
+            interopAllowedAndroid = raw[AppConfigKeys.INTEROP_ALLOWED_ANDROID]?.trim()?.takeIf { it.isNotEmpty() },
+            christmasForcePushVersion = raw[AppConfigKeys.CHRISTMAS_FORCE_PUSH_VERSION]?.trim()?.toLongOrNull(),
+            seasonMode = parseConfigText(raw[AppConfigKeys.SEASON_MODE]),
+            seasonForcePushVersion = parseConfigLong(raw[AppConfigKeys.SEASON_FORCE_PUSH_VERSION])
         )
 
         if (!remoteConfig.masterRootPasscode.isNullOrEmpty()) {
@@ -260,11 +289,14 @@ class AppConfigRepository(
             masterRootPasscode = prefs?.getString("cached_master_root_passcode", null),
             presenterModeEnabled = if (prefs?.contains("presenter_mode_enabled_cached") == true) prefs.getBoolean("presenter_mode_enabled_cached", false) else null,
             midiRefreshVersion = prefs?.getString("midi_refresh_version_cached", null),
-            interopAllowedAndroid = prefs?.getString("interop_allowed_android_cached", null)
+            interopAllowedAndroid = prefs?.getString("interop_allowed_android_cached", null),
+            christmasForcePushVersion = if (prefs?.contains("christmas_force_push_version_cached") == true) prefs.getLong("christmas_force_push_version_cached", 0L) else null,
+            seasonMode = prefs?.getString("season_mode_cached", null),
+            seasonForcePushVersion = if (prefs?.contains("season_force_push_version_cached") == true) prefs.getLong("season_force_push_version_cached", 0L) else null
         )
     }
 
-    private fun persistFetchedConfig(remoteConfig: RemoteAppConfig) {
+    internal fun persistFetchedConfig(remoteConfig: RemoteAppConfig) {
         prefs?.edit()?.apply {
             if (remoteConfig.isChristmasTime != null) putBoolean("is_christmas_time_cached", remoteConfig.isChristmasTime)
             if (remoteConfig.forceUpdateEnabled != null) putBoolean("force_update_enabled_cached", remoteConfig.forceUpdateEnabled)
@@ -292,6 +324,9 @@ class AppConfigRepository(
             if (remoteConfig.presenterModeEnabled != null) putBoolean("presenter_mode_enabled_cached", remoteConfig.presenterModeEnabled)
             if (remoteConfig.midiRefreshVersion != null) putString("midi_refresh_version_cached", remoteConfig.midiRefreshVersion)
             if (remoteConfig.interopAllowedAndroid != null) putString("interop_allowed_android_cached", remoteConfig.interopAllowedAndroid)
+            if (remoteConfig.christmasForcePushVersion != null) putLong("christmas_force_push_version_cached", remoteConfig.christmasForcePushVersion)
+            if (remoteConfig.seasonMode != null) putString("season_mode_cached", remoteConfig.seasonMode)
+            if (remoteConfig.seasonForcePushVersion != null) putLong("season_force_push_version_cached", remoteConfig.seasonForcePushVersion)
 
             if (remoteConfig.isChristmasTime != null) putBoolean(PREF_CHRISTMAS_REMOTE, remoteConfig.isChristmasTime)
             if (remoteConfig.isMangaloreHymnsEnabled != null) putBoolean(PREF_MANGALORE_REMOTE, remoteConfig.isMangaloreHymnsEnabled)
@@ -353,7 +388,10 @@ class AppConfigRepository(
                 prefs.getBoolean("app_config_override_presenter_mode_enabled", false)
             } else config.presenterModeEnabled,
             midiRefreshVersion = config.midiRefreshVersion,
-            interopAllowedAndroid = config.interopAllowedAndroid
+            interopAllowedAndroid = config.interopAllowedAndroid,
+            christmasForcePushVersion = config.christmasForcePushVersion,
+            seasonMode = prefs?.getString("app_config_override_${AppConfigKeys.SEASON_MODE}", null) ?: config.seasonMode,
+            seasonForcePushVersion = config.seasonForcePushVersion
         )
         return overridden
     }
@@ -424,6 +462,26 @@ class AppConfigRepository(
 
     fun setManualChristmasOverride(enabled: Boolean) {
         prefs?.edit()?.putBoolean(PREF_MANUAL_CHRISTMAS_OVERRIDE, enabled)?.apply()
+    }
+
+    /** Last force-push version this device applied or adopted; null before the first run of this build. */
+    fun appliedChristmasForcePushVersion(): Long? {
+        if (prefs == null || !prefs.contains(PREF_CHRISTMAS_FORCE_PUSH_APPLIED)) return null
+        return prefs.getLong(PREF_CHRISTMAS_FORCE_PUSH_APPLIED, 0L)
+    }
+
+    fun setAppliedChristmasForcePushVersion(version: Long) {
+        prefs?.edit()?.putLong(PREF_CHRISTMAS_FORCE_PUSH_APPLIED, version)?.apply()
+    }
+
+    /** Last season force-push version this device applied or adopted; null before the first run. */
+    fun appliedSeasonForcePushVersion(): Long? {
+        if (prefs == null || !prefs.contains(PREF_SEASON_FORCE_PUSH_APPLIED)) return null
+        return prefs.getLong(PREF_SEASON_FORCE_PUSH_APPLIED, 0L)
+    }
+
+    fun setAppliedSeasonForcePushVersion(version: Long) {
+        prefs?.edit()?.putLong(PREF_SEASON_FORCE_PUSH_APPLIED, version)?.apply()
     }
 
     fun clearManualChristmasOverride() {

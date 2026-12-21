@@ -29,8 +29,8 @@ android {
         applicationId = "com.reyzie.hymns"
         minSdk = 26
         targetSdk = 36
-        versionCode = 36
-        versionName = "5.3.0"
+        versionCode = 39
+        versionName = "6.1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
@@ -52,7 +52,8 @@ android {
         create("release") {
             val storePath = keystoreProperties.getProperty("storeFile")
             if (!storePath.isNullOrBlank()) {
-                val f = file(storePath)
+                // Resolve from the project root: CI writes a relative storeFile next to keystore.properties.
+                val f = rootProject.file(storePath)
                 if (f.exists()) {
                     storeFile = f
                     storePassword = keystoreProperties.getProperty("storePassword")
@@ -71,7 +72,7 @@ android {
         release {
             isDebuggable = false
             val storePath = keystoreProperties.getProperty("storeFile")
-            val hasValidKeystore = !storePath.isNullOrBlank() && file(storePath).exists()
+            val hasValidKeystore = !storePath.isNullOrBlank() && rootProject.file(storePath).exists()
             if (hasValidKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -138,6 +139,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("com.posthog:posthog-android:3.53.2")
     implementation(libs.coil.compose)
+    implementation(libs.zxing.core) // draws the carol share QR codes
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -156,6 +158,21 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEa
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
         )
+    }
+}
+
+// A release without the Supabase settings crashes at launch ("Supabase not initialized"), because
+// they come from the git-ignored local.properties. Fail the build instead of shipping that.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        val missing = listOf("SUPABASE_URL", "SUPABASE_ANON_KEY")
+            .filter { properties.getProperty(it).isNullOrBlank() }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Release build is missing ${missing.joinToString()} in local.properties. " +
+                    "On Jenkins, add the csi-hymns-android-local-properties secret file credential."
+            )
+        }
     }
 }
 

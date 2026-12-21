@@ -35,6 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.reyzie.hymns.carols.data.model.CarolSong
+import com.reyzie.hymns.carols.domain.LYRICS_CREDIT_LABEL
+import com.reyzie.hymns.carols.domain.MUSIC_CREDIT_LABEL
+import com.reyzie.hymns.carols.domain.normalizeCredit
 import com.reyzie.hymns.carols.domain.splitBilingualLyrics
 import com.reyzie.hymns.data.MusicalScales
 
@@ -80,13 +83,21 @@ fun CreateChurchDialog(
 
 /**
  * The song form. With no [initial] song it adds a new one; with one it edits it, prefilled
- * with its title, number, scale and lyrics (the Kannada and English halves separately).
+ * with its title, number, scale, credits and lyrics (the Kannada and English halves separately).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CarolSongFormDialog(
     onDismiss: () -> Unit,
-    onSave: (title: String, songNumber: String?, kannada: String, english: String?, scale: String) -> Unit,
+    onSave: (
+        title: String,
+        songNumber: String?,
+        kannada: String,
+        english: String?,
+        scale: String,
+        lyricsBy: String?,
+        musicBy: String?,
+    ) -> Unit,
     initial: CarolSong? = null,
 ) {
     val (initialKannada, initialEnglish) = remember(initial?.id, initial?.lyrics) {
@@ -97,6 +108,8 @@ fun CarolSongFormDialog(
     var kannada by remember(initial?.id) { mutableStateOf(initialKannada) }
     var english by remember(initial?.id) { mutableStateOf(initialEnglish.orEmpty()) }
     var scale by remember(initial?.id) { mutableStateOf(initial?.scale?.takeIf { it.isNotBlank() } ?: "C Major") }
+    var lyricsBy by remember(initial?.id) { mutableStateOf(initial?.lyricsBy.orEmpty()) }
+    var musicBy by remember(initial?.id) { mutableStateOf(initial?.musicBy.orEmpty()) }
     var scaleExpanded by remember { mutableStateOf(false) }
     val scaleOptions = remember(scale) { (MusicalScales.allScales.take(12) + scale).distinct() }
     val isEditing = initial != null
@@ -126,6 +139,10 @@ fun CarolSongFormDialog(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = lyricsBy, onValueChange = { lyricsBy = it }, label = { Text(LYRICS_CREDIT_LABEL) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = musicBy, onValueChange = { musicBy = it }, label = { Text(MUSIC_CREDIT_LABEL) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = kannada, onValueChange = { kannada = it }, label = { Text("Kannada lyrics") }, modifier = Modifier.fillMaxWidth().height(if (isEditing) 180.dp else 100.dp))
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = english, onValueChange = { english = it }, label = { Text("English (optional)") }, modifier = Modifier.fillMaxWidth().height(if (isEditing) 140.dp else 80.dp))
@@ -134,7 +151,12 @@ fun CarolSongFormDialog(
         confirmButton = {
             TextButton(
                 enabled = title.isNotBlank() && kannada.isNotBlank(),
-                onClick = { onSave(title.trim(), number.trim().ifBlank { null }, kannada, english.ifBlank { null }, scale) },
+                onClick = {
+                    onSave(
+                        title.trim(), number.trim().ifBlank { null }, kannada, english.ifBlank { null }, scale,
+                        normalizeCredit(lyricsBy), normalizeCredit(musicBy),
+                    )
+                },
             ) { Text(if (isEditing) "Save changes" else "Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

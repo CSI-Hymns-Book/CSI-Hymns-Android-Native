@@ -13,7 +13,7 @@ class CarolsLocalDB(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME,
 
     companion object {
         private const val DATABASE_NAME = "community_carols.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val TABLE_CHURCHES = "carol_churches"
         private const val TABLE_SONGS = "carol_songs"
         private const val TABLE_PDFS = "carol_pdfs"
@@ -44,6 +44,8 @@ class CarolsLocalDB(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME,
                 created_by_user_id TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT,
+                lyrics_by TEXT,
+                music_by TEXT,
                 FOREIGN KEY(church_id) REFERENCES $TABLE_CHURCHES(id) ON DELETE CASCADE
             )
             """.trimIndent(),
@@ -67,7 +69,12 @@ class CarolsLocalDB(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME,
         db.execSQL("CREATE INDEX idx_pdfs_church ON $TABLE_PDFS(church_id)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE $TABLE_SONGS ADD COLUMN lyrics_by TEXT")
+            db.execSQL("ALTER TABLE $TABLE_SONGS ADD COLUMN music_by TEXT")
+        }
+    }
 
     fun getAllChurches(): List<CarolChurch> = queryChurches(null, null)
 
@@ -152,6 +159,8 @@ class CarolsLocalDB(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME,
                         createdByUserId = c.getString(6),
                         createdAt = c.getString(7),
                         updatedAt = c.getString(8),
+                        lyricsBy = c.getString(9),
+                        musicBy = c.getString(10),
                     ),
                 )
             }
@@ -199,6 +208,8 @@ class CarolsLocalDB(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME,
         put("created_by_user_id", s.createdByUserId)
         put("created_at", s.createdAt)
         put("updated_at", s.updatedAt)
+        put("lyrics_by", s.lyricsBy)
+        put("music_by", s.musicBy)
     }
 
     private fun pdfValues(p: CarolPdf) = ContentValues().apply {

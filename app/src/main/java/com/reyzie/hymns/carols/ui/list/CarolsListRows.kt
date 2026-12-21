@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.reyzie.hymns.carols.data.model.CarolChurch
 import com.reyzie.hymns.carols.data.model.CarolPdf
 import com.reyzie.hymns.carols.data.model.CarolSong
+import com.reyzie.hymns.carols.domain.CarolSongMatches
 import com.reyzie.hymns.carols.domain.churchColorSlot
 import com.reyzie.hymns.carols.domain.churchInitials
 import com.reyzie.hymns.ui.christmas.ChristmasDisplayFont
@@ -83,13 +84,15 @@ import com.reyzie.hymns.ui.christmas.lists.ChristmasRowShape
 import com.reyzie.hymns.ui.christmas.lists.ChristmasSongRow
 import com.reyzie.hymns.ui.christmas.lists.christmasGlass
 import com.reyzie.hymns.ui.christmas.rememberChristmasPalette
+import com.reyzie.hymns.ui.voice.VoiceSearchButton
 
 private const val SHIMMER_MILLIS = 1_200
 private const val SHIMMER_ROWS = 6
 
 /**
  * Search box for churches and songs, frosted glass with a snow cap. Typing English finds Kannada
- * songs and the other way round. With [onClose] it has a close button and can take focus on open.
+ * songs and the other way round; the mic searches by voice, live. With [onClose] it has a close
+ * button and can take focus on open.
  */
 @Composable
 fun CarolsSearchField(
@@ -108,13 +111,16 @@ fun CarolsSearchField(
         placeholder = { Text(placeholder, color = palette.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.gold) },
         trailingIcon = {
-            when {
-                onClose != null -> IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = "Close search", tint = palette.inkMuted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    onClose != null -> IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, contentDescription = "Close search", tint = palette.inkMuted)
+                    }
+                    query.isNotEmpty() -> IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = palette.inkMuted)
+                    }
                 }
-                query.isNotEmpty() -> IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Default.Close, contentDescription = "Clear search", tint = palette.inkMuted)
-                }
+                VoiceSearchButton(onText = onQueryChange, tint = palette.gold)
             }
         },
         singleLine = true,
@@ -333,8 +339,10 @@ fun YourCarolsStrip(
     }
 }
 
+/** Small gold capitals over a group of rows ("SONGS", "CHURCHES", "FAVOURITES"). */
 @Composable
-private fun StripRow(heading: String, songs: List<CarolSong>, palette: ChristmasPalette, onOpen: (CarolSong) -> Unit) {
+fun CarolsSectionHeading(heading: String) {
+    val palette = rememberChristmasPalette()
     Text(
         heading.uppercase(),
         color = palette.gold,
@@ -343,6 +351,37 @@ private fun StripRow(heading: String, songs: List<CarolSong>, palette: Christmas
         letterSpacing = 1.2.sp,
         modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp),
     )
+}
+
+/**
+ * A carol found by the search on the church list, from any church: its number and church as the
+ * label, and the first Kannada line so a sung line is easy to recognise. Opens straight into the reader.
+ */
+@Composable
+fun MatchingSongRow(song: CarolSong, churchName: String, isFavourite: Boolean, onOpen: () -> Unit) {
+    val palette = rememberChristmasPalette()
+    val number = song.songNumber?.takeIf { it.isNotBlank() }
+    val label = listOfNotNull(number?.let { "No. $it" }, churchName.takeIf { it.isNotBlank() })
+        .joinToString(" · ")
+        .ifEmpty { "Carol" }
+    val firstLine = remember(song.lyrics) { CarolSongMatches.firstKannadaLine(song) }
+    ChristmasSongRow(
+        label = label,
+        title = song.title,
+        subtitle = firstLine,
+        badgeBackground = palette.pineBackground,
+        emphasizeLabel = number != null,
+        onClick = onOpen,
+        trailing = { p ->
+            if (isFavourite) Icon(Icons.Default.Star, contentDescription = "Favourite", tint = p.gold, modifier = Modifier.size(18.dp))
+            Chevron(p)
+        },
+    ) { CarolSongIcon(palette) }
+}
+
+@Composable
+private fun StripRow(heading: String, songs: List<CarolSong>, palette: ChristmasPalette, onOpen: (CarolSong) -> Unit) {
+    CarolsSectionHeading(heading)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(songs, key = { "$heading-${it.id}" }) { song ->
             Text(

@@ -10,10 +10,20 @@ import com.reyzie.hymns.carols.data.model.CarolPdf
 import com.reyzie.hymns.carols.data.model.CarolSong
 import com.reyzie.hymns.carols.data.repository.CarolsRepository
 import com.reyzie.hymns.carols.domain.CarolSearch
+import com.reyzie.hymns.carols.domain.CarolShareTarget
+import com.reyzie.hymns.carols.domain.CarolSongMatches
 import com.reyzie.hymns.carols.domain.CarolsPermissions
 import com.reyzie.hymns.data.SupabaseService
+import com.reyzie.hymns.search.SongSearchIndex
 import io.github.jan.supabase.auth.status.SessionStatus
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -32,11 +42,24 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
     val songs = repository.songs
     val pdfs = repository.pdfs
 
+    /**
+     * Ranked search over every church's songs, rebuilt off the main thread whenever the songs
+     * change. Null while it builds (searches then fall back to [CarolSearch]).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val songSearchIndex: StateFlow<SongSearchIndex<CarolSong>?> = songs
+        .transformLatest { list ->
+            emit(null)
+            emit(buildSongIndex(list))
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _isInitialLoading = MutableStateFlow(!repository.hasLocalData())
     private val _isSyncing = MutableStateFlow(false)
     private val _searchQuery = MutableStateFlow("")
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _syncHint = MutableStateFlow<String?>(null)
+    private val _offlineNotice = MutableStateFlow<String?>(null)
     private val _selectedChurchId = MutableStateFlow<String?>(null)
     private val _selectedChurch = MutableStateFlow<CarolChurch?>(null)
     private val _contentTab = MutableStateFlow(CarolContentTab.SONGS)
@@ -47,6 +70,8 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
     val syncHint: StateFlow<String?> = _syncHint.asStateFlow()
+    /** Shown once as a snackbar when the cloud could not be reached; the screen clears it. */
+    val offlineNotice: StateFlow<String?> = _offlineNotice.asStateFlow()
     val selectedChurchId: StateFlow<String?> = _selectedChurchId.asStateFlow()
     val selectedChurch: StateFlow<CarolChurch?> = _selectedChurch.asStateFlow()
     val contentTab: StateFlow<CarolContentTab> = _contentTab.asStateFlow()
@@ -114,14 +139,23 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         _errorMessage.value = null
     }
 
+    fun clearOfflineNotice() {
+        _offlineNotice.value = null
+    }
+
     fun refresh(force: Boolean = false) {
         viewModelScope.launch {
+            // Offline: nothing to wait for, so never start a loader that could not finish.
+            val online = repository.isOnline()
             val showBlockingLoader = !repository.hasLocalData()
-            if (showBlockingLoader) _isInitialLoading.value = true else _isSyncing.value = true
+            if (online) {
+                if (showBlockingLoader) _isInitialLoading.value = true else _isSyncing.value = true
+            }
             _errorMessage.value = null
             try {
                 val snapshot = repository.refresh(force = force)
                 _syncHint.value = snapshot.userHint()
+                snapshot.offlineNotice()?.let { _offlineNotice.value = it }
             } catch (e: Exception) {
                 Log.e(TAG, "refresh failed", e)
                 _errorMessage.value = e.message ?: "Could not sync carols."
@@ -130,6 +164,21 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
                 _isSyncing.value = false
             }
         }
+    }
+
+    /** Finds what a shared link points at, syncing once first if it is newer than the saved copy. */
+    suspend fun openShared(target: CarolShareTarget): CarolShareTarget {
+        repository.loadLocal()
+        if (!target.isIn(churches.value, songs.value)) {
+            try {
+                repository.refresh(force = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "sync for a shared link failed", e)
+            }
+        }
+        return target.resolve(churches.value, songs.value)
     }
 
     fun createChurch(name: String, description: String?) {
@@ -150,10 +199,12 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         lyricsKannada: String,
         lyricsEnglish: String?,
         scale: String,
+        lyricsBy: String? = null,
+        musicBy: String? = null,
     ) {
         viewModelScope.launch {
             try {
-                repository.addSong(churchId, title, songNumber, lyricsKannada, lyricsEnglish, scale)
+                repository.addSong(churchId, title, songNumber, lyricsKannada, lyricsEnglish, scale, lyricsBy, musicBy)
             } catch (e: Exception) {
                 Log.e(TAG, "addSong failed", e)
                 _errorMessage.value = e.message ?: "Could not add song."
@@ -182,6 +233,8 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         lyricsKannada: String,
         lyricsEnglish: String?,
         scale: String,
+        lyricsBy: String? = null,
+        musicBy: String? = null,
     ) {
         val song = songs.value.find { it.id == songId } ?: return
         if (!canEditSong(song)) {
@@ -190,7 +243,7 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         }
         viewModelScope.launch {
             try {
-                repository.updateSong(songId, title, songNumber, lyricsKannada, lyricsEnglish, scale)
+                repository.updateSong(songId, title, songNumber, lyricsKannada, lyricsEnglish, scale, lyricsBy, musicBy)
             } catch (e: SecurityException) {
                 _errorMessage.value = e.message
             } catch (e: Exception) {
@@ -272,8 +325,14 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         }.sortedBy { it.name.lowercase() }
     }
 
+    /** Carols from every church matching the search, best first (at most 40); empty when not searching. */
+    fun matchingSongs(allSongs: List<CarolSong>, index: SongSearchIndex<CarolSong>?): List<CarolSong> =
+        CarolSongMatches.acrossChurches(allSongs, index, _searchQuery.value)
+
+    /** A church's songs: ranked best first while searching, otherwise in the chosen order. */
     fun filteredSongs(churchId: String): List<CarolSong> {
         val q = _searchQuery.value.trim()
+        CarolSongMatches.inChurch(churchId, songSearchIndex.value, q)?.let { return it }
         val list = CarolSearch.filterSongs(repository.songsForChurch(churchId), q)
         return when (_sortOrder.value) {
             CarolSortOrder.NEWEST -> list.sortedByDescending { it.updatedAt ?: it.createdAt }
@@ -302,5 +361,14 @@ class CommunityCarolsViewModel(application: Application) : AndroidViewModel(appl
         val songCount = allSongs.count { it.churchId == churchId }
         val pdfCount = allPdfs.count { it.churchId == churchId }
         return songCount to pdfCount
+    }
+
+    private suspend fun buildSongIndex(list: List<CarolSong>): SongSearchIndex<CarolSong>? = try {
+        withContext(Dispatchers.Default) { SongSearchIndex.forCarols(list) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "building the carol search index failed", e)
+        null
     }
 }

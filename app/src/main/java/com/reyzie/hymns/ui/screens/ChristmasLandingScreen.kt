@@ -168,6 +168,7 @@ private object EntranceOrder {
 fun ChristmasLandingScreen(
     onOpenHymns: () -> Unit,
     onOpenKeerthanes: () -> Unit,
+    onOpenOrderOfService: () -> Unit,
     onOpenCarols: () -> Unit,
     onOpenMtHymns: () -> Unit,
     onMenuClick: () -> Unit = {},
@@ -186,7 +187,7 @@ fun ChristmasLandingScreen(
     val moment = ChristmasCalendar.moment(today)
     val eggs = remember(moment) { HeroEggState(moment) }
     LaunchedEffect(moment) { ambience?.updateMoment(moment) }
-    val actions = ChristmasCollectionActions(onOpenHymns, onOpenKeerthanes, onOpenCarols, onOpenMtHymns)
+    val actions = ChristmasCollectionActions(onOpenHymns, onOpenKeerthanes, onOpenOrderOfService, onOpenCarols, onOpenMtHymns)
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     NightSkyOverHome(isActive = isVisible, needsLightIcons = !palette.isNight)
 

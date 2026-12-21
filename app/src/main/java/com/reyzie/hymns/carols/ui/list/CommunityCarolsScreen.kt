@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -56,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reyzie.hymns.carols.data.local.CarolReaderStore
 import com.reyzie.hymns.interop.CarolHandoff
+import com.reyzie.hymns.interop.CarolShareHandoff
+import com.reyzie.hymns.carols.domain.CarolShareLink
+import com.reyzie.hymns.carols.ui.share.CarolShareSheet
 import com.reyzie.hymns.interop.ReturnToCallerChip
 import com.reyzie.hymns.carols.data.model.CarolChurch
 import com.reyzie.hymns.carols.data.model.CarolPdf
@@ -96,11 +100,13 @@ fun CommunityCarolsScreen(
     val churches by viewModel.churches.collectAsState()
     val songs by viewModel.songs.collectAsState()
     val pdfs by viewModel.pdfs.collectAsState()
+    val songIndex by viewModel.songSearchIndex.collectAsState()
     val isInitialLoading by viewModel.isInitialLoading.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
     val query by viewModel.searchQuery.collectAsState()
     val error by viewModel.errorMessage.collectAsState()
     val syncHint by viewModel.syncHint.collectAsState()
+    val offlineNotice by viewModel.offlineNotice.collectAsState()
     val selectedChurchId by viewModel.selectedChurchId.collectAsState()
     val activeChurch by viewModel.selectedChurch.collectAsState()
     val contentTab by viewModel.contentTab.collectAsState()
@@ -110,6 +116,7 @@ fun CommunityCarolsScreen(
     val defaultChurchId by store.defaultChurchId.collectAsState()
     val handoffPending by CarolHandoff.selectionPending.collectAsState()
     val handoffRequest by CarolHandoff.openRequest.collectAsState()
+    val sharedLink by CarolShareHandoff.pending.collectAsState()
 
     var showCreateChurch by rememberSaveable { mutableStateOf(false) }
     var showAddMenu by rememberSaveable { mutableStateOf(false) }
@@ -117,6 +124,7 @@ fun CommunityCarolsScreen(
     var showAddPdf by rememberSaveable { mutableStateOf(false) }
     var editSongTarget by remember { mutableStateOf<CarolSong?>(null) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var showShare by rememberSaveable { mutableStateOf(false) }
     var openSongId by rememberSaveable { mutableStateOf<String?>(null) }
     var openPdfId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -136,6 +144,12 @@ fun CommunityCarolsScreen(
     }
     // A church's search box starts closed each time you open a church.
     LaunchedEffect(activeChurch?.id) { searchOpen = false }
+    LaunchedEffect(offlineNotice) {
+        offlineNotice?.let {
+            viewModel.clearOfflineNotice()
+            snackbar.showSnackbar(it)
+        }
+    }
     LaunchedEffect(error) {
         error?.let {
             snackbar.showSnackbar(it)
@@ -161,16 +175,32 @@ fun CommunityCarolsScreen(
         CarolHandoff.selectionHandled()
     }
 
+    // Someone scanned a carol QR code or tapped its link: open that church or song.
+    LaunchedEffect(sharedLink) {
+        val target = sharedLink ?: return@LaunchedEffect
+        val found = viewModel.openShared(target)
+        openPdfId = null
+        viewModel.setSelectedChurch(found.churchId)
+        openSongId = found.songId
+        if (!target.isIn(viewModel.churches.value, viewModel.songs.value)) {
+            scope.launch { snackbar.showSnackbar("That carol couldn't be found. Pull down to sync.") }
+        }
+        CarolShareHandoff.handled()
+    }
+
     // The default church comes first in the list.
     val filteredChurches = remember(churches, songs, pdfs, query, defaultChurchId) {
         viewModel.filteredChurches(churches, songs, pdfs).sortedByDescending { it.id == defaultChurchId }
     }
-    val churchSongs = remember(selectedChurchId, songs, query, sortOrder) {
+    val churchSongs = remember(selectedChurchId, songs, songIndex, query, sortOrder) {
         selectedChurchId?.let { viewModel.filteredSongs(it) }.orEmpty()
     }
     val churchPdfs = remember(selectedChurchId, pdfs, query, sortOrder) {
         selectedChurchId?.let { viewModel.filteredPdfs(it) }.orEmpty()
     }
+    // While searching, the best-matching carols from every church come above the churches.
+    val songMatches = remember(songs, songIndex, query) { viewModel.matchingSongs(songs, songIndex) }
+    val churchNames = remember(churches) { churches.associate { it.id to it.name } }
     val favouriteSongs = remember(songs, favouriteIds) { songs.filter { it.id in favouriteIds } }
     val recentSongs = remember(songs, recentIds) { recentIds.mapNotNull { id -> songs.find { it.id == id } } }
     val openSong = songs.find { it.id == openSongId }
@@ -187,6 +217,8 @@ fun CommunityCarolsScreen(
             activeChurch = activeChurch,
             contentTab = contentTab,
             churches = filteredChurches,
+            songMatches = songMatches,
+            churchNames = churchNames,
             churchSongs = churchSongs,
             churchPdfs = churchPdfs,
             favouriteSongs = if (query.isBlank()) favouriteSongs else emptyList(),
@@ -226,6 +258,10 @@ fun CommunityCarolsScreen(
                             if (activeChurch != null) viewModel.setSelectedChurch(null) else onBackClick()
                         },
                         onAdd = { showAddMenu = true },
+                        onShare = {
+                            HapticFeedbackManager.smoothClick(context)
+                            showShare = true
+                        },
                     )
                 },
                 snackbarHost = { SnackbarHost(snackbar) },
@@ -297,6 +333,16 @@ fun CommunityCarolsScreen(
         }
     }
 
+    if (showShare) {
+        val church = activeChurch
+        val count = church?.let { c -> songs.count { it.churchId == c.id } } ?: songs.size
+        CarolShareSheet(
+            title = church?.name ?: "Community Carols",
+            subtitle = if (count == 1) "1 carol" else "$count carols",
+            url = CarolShareLink.webUrl(churchId = church?.id),
+            onDismiss = { showShare = false },
+        )
+    }
     if (showCreateChurch) {
         CreateChurchDialog(
             onDismiss = { showCreateChurch = false },
@@ -317,8 +363,8 @@ fun CommunityCarolsScreen(
     if (showAddSong && churchId != null) {
         CarolSongFormDialog(
             onDismiss = { showAddSong = false },
-            onSave = { title, number, kn, en, scale ->
-                viewModel.addSong(churchId, title, number, kn, en, scale)
+            onSave = { title, number, kn, en, scale, lyricsBy, musicBy ->
+                viewModel.addSong(churchId, title, number, kn, en, scale, lyricsBy, musicBy)
                 showAddSong = false
             },
         )
@@ -336,8 +382,8 @@ fun CommunityCarolsScreen(
         CarolSongFormDialog(
             initial = song,
             onDismiss = { editSongTarget = null },
-            onSave = { title, number, kn, en, scale ->
-                viewModel.updateSong(song.id, title, number, kn, en, scale)
+            onSave = { title, number, kn, en, scale, lyricsBy, musicBy ->
+                viewModel.updateSong(song.id, title, number, kn, en, scale, lyricsBy, musicBy)
                 editSongTarget = null
             },
         )
@@ -347,7 +393,15 @@ fun CommunityCarolsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CarolsTopBar(title: String, canAdd: Boolean, canSearch: Boolean, onSearch: () -> Unit, onBack: () -> Unit, onAdd: () -> Unit) {
+private fun CarolsTopBar(
+    title: String,
+    canAdd: Boolean,
+    canSearch: Boolean,
+    onSearch: () -> Unit,
+    onBack: () -> Unit,
+    onAdd: () -> Unit,
+    onShare: () -> Unit,
+) {
     val palette = rememberChristmasPalette()
     TopAppBar(
         title = {
@@ -370,6 +424,9 @@ private fun CarolsTopBar(title: String, canAdd: Boolean, canSearch: Boolean, onS
                 IconButton(onClick = onSearch) {
                     Icon(Icons.Default.Search, contentDescription = "Search this church", tint = palette.ink)
                 }
+            }
+            IconButton(onClick = onShare) {
+                Icon(Icons.Default.QrCode2, contentDescription = "Share with a QR code", tint = palette.ink)
             }
             if (canAdd) {
                 IconButton(onClick = onAdd) {
@@ -461,6 +518,8 @@ private fun CarolsListPane(
     activeChurch: CarolChurch?,
     contentTab: CarolContentTab,
     churches: List<CarolChurch>,
+    songMatches: List<CarolSong>,
+    churchNames: Map<String, String>,
     churchSongs: List<CarolSong>,
     churchPdfs: List<CarolPdf>,
     favouriteSongs: List<CarolSong>,
@@ -480,9 +539,24 @@ private fun CarolsListPane(
     PullToRefreshBox(isRefreshing = isSyncing, onRefresh = onRefresh, modifier = modifier) {
         when {
             isLoading -> CarolsShimmer()
-            activeChurch == null && churches.isEmpty() -> emptyState()
+            activeChurch == null && query.isNotBlank() && churches.isEmpty() && songMatches.isEmpty() ->
+                NoCarolMatches(query)
+            activeChurch == null && churches.isEmpty() && songMatches.isEmpty() -> emptyState()
             activeChurch == null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
-                item(key = "your-carols") { YourCarolsStrip(favouriteSongs, recentSongs, onOpenSong) }
+                if (query.isBlank()) {
+                    item(key = "your-carols") { YourCarolsStrip(favouriteSongs, recentSongs, onOpenSong) }
+                } else if (songMatches.isNotEmpty()) {
+                    item(key = "songs-heading") { CarolsSectionHeading("Songs") }
+                    items(songMatches, key = { "match-${it.id}" }) { song ->
+                        MatchingSongRow(
+                            song = song,
+                            churchName = churchNames[song.churchId].orEmpty(),
+                            isFavourite = song.id in favouriteIds,
+                            onOpen = { onOpenSong(song) },
+                        )
+                    }
+                    if (churches.isNotEmpty()) item(key = "churches-heading") { CarolsSectionHeading("Churches") }
+                }
                 items(churches, key = { it.id }) { church ->
                     val (songCount, pdfCount) = churchStats(church.id)
                     ChurchListCard(
@@ -523,6 +597,32 @@ private fun CarolsListPane(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Nothing matched the search on the church list: suggest another line or the other language. */
+@Composable
+private fun NoCarolMatches(query: String) {
+    val palette = rememberChristmasPalette()
+    // A scrollable list so pull-to-refresh still works.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 32.dp, top = 48.dp, end = 32.dp)) {
+        item {
+            Text(
+                "No carols match \u201C$query\u201D.",
+                color = palette.inkMuted,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Try saying a different line, or switch the language next to the mic.",
+                color = palette.inkMuted.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

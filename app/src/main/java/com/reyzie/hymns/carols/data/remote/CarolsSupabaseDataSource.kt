@@ -1,6 +1,6 @@
 package com.reyzie.hymns.carols.data.remote
 
-import android.util.Log
+import java.io.IOException
 import com.reyzie.hymns.carols.data.model.CarolChurch
 import com.reyzie.hymns.carols.data.model.CarolPdf
 import com.reyzie.hymns.carols.data.model.CarolSong
@@ -26,45 +26,30 @@ class CarolsSupabaseDataSource(
     val isReady: Boolean get() = supabaseService.isInitialized
 
     suspend fun fetchChurches(): List<CarolChurch> = withContext(Dispatchers.IO) {
-        if (!isReady) return@withContext emptyList()
-        try {
-            supabaseService.client.from("carol_churches")
-                .select {
-                    order("created_at", Order.DESCENDING)
-                }
-                .decodeList<CarolChurch>()
-        } catch (e: Exception) {
-            Log.e(TAG, "fetchChurches failed", e)
-            emptyList()
-        }
+        if (!isReady) throw IOException("Cloud is not ready")
+        supabaseService.client.from("carol_churches")
+            .select {
+                order("created_at", Order.DESCENDING)
+            }
+            .decodeList<CarolChurch>()
     }
 
     suspend fun fetchSongs(): List<CarolSong> = withContext(Dispatchers.IO) {
-        if (!isReady) return@withContext emptyList()
-        try {
-            supabaseService.client.from("carol_songs")
-                .select {
-                    order("created_at", Order.DESCENDING)
-                }
-                .decodeList<CarolSong>()
-        } catch (e: Exception) {
-            Log.e(TAG, "fetchSongs failed", e)
-            emptyList()
-        }
+        if (!isReady) throw IOException("Cloud is not ready")
+        supabaseService.client.from("carol_songs")
+            .select {
+                order("created_at", Order.DESCENDING)
+            }
+            .decodeList<CarolSong>()
     }
 
     suspend fun fetchPdfs(): List<CarolPdf> = withContext(Dispatchers.IO) {
-        if (!isReady) return@withContext emptyList()
-        try {
-            supabaseService.client.from("carol_pdfs")
-                .select {
-                    order("created_at", Order.DESCENDING)
-                }
-                .decodeList<CarolPdf>()
-        } catch (e: Exception) {
-            Log.e(TAG, "fetchPdfs failed", e)
-            emptyList()
-        }
+        if (!isReady) throw IOException("Cloud is not ready")
+        supabaseService.client.from("carol_pdfs")
+            .select {
+                order("created_at", Order.DESCENDING)
+            }
+            .decodeList<CarolPdf>()
     }
 
     suspend fun insertChurch(church: CarolChurch): CarolChurch = withContext(Dispatchers.IO) {
@@ -102,6 +87,8 @@ class CarolsSupabaseDataSource(
                 if (song.songNumber == null) put("song_number", JsonNull) else put("song_number", song.songNumber)
                 put("lyrics", song.lyrics)
                 put("scale", song.scale)
+                if (song.lyricsBy == null) put("lyrics_by", JsonNull) else put("lyrics_by", song.lyricsBy)
+                if (song.musicBy == null) put("music_by", JsonNull) else put("music_by", song.musicBy)
                 put("updated_at", song.updatedAt)
             },
         ) {

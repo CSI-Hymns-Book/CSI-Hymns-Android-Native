@@ -54,3 +54,6 @@ temp/
 *.class
 # brag launch-video output (generated, not part of the app)
 brag-output/
+
+# Python bytecode from ci scripts
+__pycache__/

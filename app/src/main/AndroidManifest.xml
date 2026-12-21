@@ -9,8 +9,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Android 13+; requested at runtime in MainActivity -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Voice search in the search bars; requested at runtime when the mic is tapped -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <queries>
+        <!-- Android 11+: lets SpeechRecognizer find the device's speech service for voice search -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <!-- Lets this app see only partner apps that declare a "return to caller" screen -->
         <intent>
             <action android:name="com.reyzie.hymns.action.RETURN_TO_CALLER" />
@@ -84,6 +90,22 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="csihymns" android:host="carols" />
+            </intent-filter>
+
+            <!-- Shared carols: the QR code's web link, and the web page's "open the app" button. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="csihymns" android:host="carol_share" />
+            </intent-filter>
+            <!-- autoVerify opens the web link straight in the app; needs this app in the site's
+                 /.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="projects.reyziehomelab.com" android:pathPrefix="/app-redirection/carols" />
             </intent-filter>
 
             <!-- Donation Result Deep Links (Custom Scheme & Web URL) -->

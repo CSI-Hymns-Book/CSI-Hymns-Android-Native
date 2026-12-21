@@ -69,6 +69,7 @@ fun Sidebar(
                 .verticalScroll(scrollState)
                 .padding(vertical = 12.dp)
         ) {
+            com.reyzie.hymns.ui.season.SeasonDrawerHeader()
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
