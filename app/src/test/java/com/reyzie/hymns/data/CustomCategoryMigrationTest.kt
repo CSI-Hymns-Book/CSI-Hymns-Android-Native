@@ -137,4 +137,22 @@ class CustomCategoryMigrationTest {
             CustomCategoryMigration.identitiesFromRemoteRows(-1, rows)
         )
     }
+
+    @Test
+    fun aRetryUploadsOnlyTheMissingSongs() {
+        val songs = listOf(song(-1, 12), song(-1, 40))
+
+        val toUpload = CustomCategoryMigration.songsToUpload(songs, mapOf(-1 to setOf(identity(-1, 12))))
+
+        assertEquals(listOf(song(-1, 40)), toUpload)
+    }
+
+    @Test
+    fun aFolderWhoseRemoteSongsCouldNotBeReadIsNotUploaded() {
+        val songs = listOf(song(-1, 12), song(-2, 40))
+
+        val toUpload = CustomCategoryMigration.songsToUpload(songs, mapOf(-1 to null, -2 to emptySet()))
+
+        assertEquals(listOf(song(-2, 40)), toUpload)
+    }
 }

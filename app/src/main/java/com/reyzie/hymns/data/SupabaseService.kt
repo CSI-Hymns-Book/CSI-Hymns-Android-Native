@@ -464,8 +464,12 @@ No profile picture is stored.
         }
     }
     
-    suspend fun fetchSongsInCategory(categoryId: Int): List<Map<String, Any>> = withContext(Dispatchers.IO) {
-        val user = currentUser ?: return@withContext emptyList()
+    suspend fun fetchSongsInCategory(categoryId: Int): List<Map<String, Any>> =
+        fetchSongsInCategoryOrNull(categoryId).orEmpty()
+
+    /** Null when the songs could not be read, so a failure is not mistaken for an empty category. */
+    suspend fun fetchSongsInCategoryOrNull(categoryId: Int): List<Map<String, Any>>? = withContext(Dispatchers.IO) {
+        val user = currentUser ?: return@withContext null
         try {
             val rows = client.from("custom_category_songs")
                 .select(Columns.list("song_id", "song_type", "created_at")) {
@@ -485,7 +489,7 @@ No profile picture is stored.
             }
         } catch (e: Exception) {
             Log.e("SupabaseService", "Error fetching category songs", e)
-            emptyList()
+            null
         }
     }
     
