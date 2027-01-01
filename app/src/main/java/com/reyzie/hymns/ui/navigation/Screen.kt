@@ -32,3 +32,15 @@ val christmasNavScreens = mainNavScreens
 val mainScreens = mainNavScreens + Screen.Favorites
 
 val christmasMainScreens = mainScreens
+
+// The M.T. section has fewer tabs than CSI.
+val mtNavScreens = listOf(Screen.Hymns, Screen.Categories)
+
+val mtMainScreens = mtNavScreens + Screen.Favorites
+
+/**
+ * Every tab of every section. The nav graph always registers all of these, whichever section is
+ * open: saved tab history can outlive a section switch (a rotation or a resize restores it), and
+ * navigation throws when that history names a tab the current graph does not have.
+ */
+val navGraphScreens = (mainScreens + christmasMainScreens + mtMainScreens).distinct()

@@ -20,7 +20,7 @@ import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.compose.auth.ComposeAuth
 import io.github.jan.supabase.compose.auth.composeAuth
 import io.github.jan.supabase.serializer.KotlinXSerializer
-import io.ktor.client.engine.android.Android
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -145,7 +145,7 @@ No profile picture is stored.
             install(Postgrest)
             install(Storage)
             install(ComposeAuth)
-            httpEngine = Android.create()
+            httpEngine = OkHttp.create()
         }
     }
 
