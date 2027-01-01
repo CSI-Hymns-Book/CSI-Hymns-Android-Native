@@ -5,7 +5,7 @@ import android.util.Base64
 import android.util.Log
 import io.ktor.client.*
 import io.ktor.client.call.*
-import io.ktor.client.engine.android.*
+import io.ktor.client.engine.okhttp.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
@@ -22,7 +22,7 @@ import java.nio.charset.Charset
 class GitHubSyncService(context: Context) {
     private val prefs = context.getSharedPreferences("hymns_prefs", Context.MODE_PRIVATE)
     
-    private val client = HttpClient(Android) {
+    private val client = HttpClient(OkHttp) {
         install(ContentNegotiation) {
             json(Json {
                 ignoreUnknownKeys = true

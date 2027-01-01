@@ -38,6 +38,9 @@ import com.reyzie.hymns.ui.navigation.christmasMainScreens
 import com.reyzie.hymns.ui.navigation.christmasNavScreens
 import com.reyzie.hymns.ui.navigation.mainNavScreens
 import com.reyzie.hymns.ui.navigation.mainScreens
+import com.reyzie.hymns.ui.navigation.mtMainScreens
+import com.reyzie.hymns.ui.navigation.mtNavScreens
+import com.reyzie.hymns.ui.navigation.navGraphScreens
 import com.reyzie.hymns.ui.viewmodels.AudioViewModel
 import com.reyzie.hymns.ui.viewmodels.FavoritesViewModel
 import com.reyzie.hymns.ui.viewmodels.SettingsViewModel
@@ -205,11 +208,11 @@ fun MainScreen(
     val effectiveSection = if (choosesSection) (activeSection ?: AppSection.CSI) else AppSection.CSI
 
     val activeScreens = when (effectiveSection) {
-        AppSection.MT -> listOf(Screen.Hymns, Screen.Categories, Screen.Favorites)
+        AppSection.MT -> mtMainScreens
         else -> if (isChristmasMode) christmasMainScreens else mainScreens
     }
     val navScreens = when (effectiveSection) {
-        AppSection.MT -> listOf(Screen.Hymns, Screen.Categories)
+        AppSection.MT -> mtNavScreens
         else -> if (isChristmasMode) christmasNavScreens else mainNavScreens
     }
     val favoritesPageIndex = activeScreens.indexOf(Screen.Favorites)
@@ -689,11 +692,11 @@ fun MainScreen(
                 } else {
                     val localSection = sectionState ?: AppSection.CSI
                     val localActiveScreens = when (localSection) {
-                        AppSection.MT -> listOf(Screen.Hymns, Screen.Categories, Screen.Favorites)
+                        AppSection.MT -> mtMainScreens
                         else -> if (isChristmasMode) christmasMainScreens else mainScreens
                     }
                     val localNavScreens = when (localSection) {
-                        AppSection.MT -> listOf(Screen.Hymns, Screen.Categories)
+                        AppSection.MT -> mtNavScreens
                         else -> if (isChristmasMode) christmasNavScreens else mainNavScreens
                     }
                     val localFavoritesPageIndex = localActiveScreens.indexOf(Screen.Favorites)
@@ -711,7 +714,7 @@ fun MainScreen(
                                 startDestination = initialRoute,
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                localActiveScreens.forEach { screen ->
+                                navGraphScreens.forEach { screen ->
                                     composable(screen.route) {
                                         HorizontalPager(
                                             state = pagerState,

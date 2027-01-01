@@ -20,7 +20,7 @@ import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.compose.auth.ComposeAuth
 import io.github.jan.supabase.compose.auth.composeAuth
 import io.github.jan.supabase.serializer.KotlinXSerializer
-import io.ktor.client.engine.android.Android
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -145,7 +145,7 @@ No profile picture is stored.
             install(Postgrest)
             install(Storage)
             install(ComposeAuth)
-            httpEngine = Android.create()
+            httpEngine = OkHttp.create()
         }
     }
 
@@ -464,8 +464,12 @@ No profile picture is stored.
         }
     }
     
-    suspend fun fetchSongsInCategory(categoryId: Int): List<Map<String, Any>> = withContext(Dispatchers.IO) {
-        val user = currentUser ?: return@withContext emptyList()
+    suspend fun fetchSongsInCategory(categoryId: Int): List<Map<String, Any>> =
+        fetchSongsInCategoryOrNull(categoryId).orEmpty()
+
+    /** Null when the songs could not be read, so a failure is not mistaken for an empty category. */
+    suspend fun fetchSongsInCategoryOrNull(categoryId: Int): List<Map<String, Any>>? = withContext(Dispatchers.IO) {
+        val user = currentUser ?: return@withContext null
         try {
             val rows = client.from("custom_category_songs")
                 .select(Columns.list("song_id", "song_type", "created_at")) {
@@ -485,7 +489,7 @@ No profile picture is stored.
             }
         } catch (e: Exception) {
             Log.e("SupabaseService", "Error fetching category songs", e)
-            emptyList()
+            null
         }
     }
     

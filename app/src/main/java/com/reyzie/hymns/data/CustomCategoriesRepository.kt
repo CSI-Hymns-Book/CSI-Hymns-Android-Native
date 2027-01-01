@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class CustomCategory(
@@ -36,7 +38,7 @@ class CustomCategoriesRepository(private val context: Context) {
     suspend fun getCategories(): List<CustomCategory> = withContext(Dispatchers.IO) {
         val user = supabase.currentUser
         if (user != null) {
-            migrateLocalIfNeeded()
+            remoteSongWrites.withLock { migrateLocalIfNeeded() }
             val remote = supabase.fetchCustomCategories().map {
                 CustomCategory(
                     id = (it["id"] as Number).toInt(),
@@ -108,7 +110,7 @@ class CustomCategoriesRepository(private val context: Context) {
                         createdAt = it["created_at"] as? String ?: "",
                         updatedAt = it["updated_at"] as? String ?: ""
                     )
-                }
+                }.distinctSongs()
             }
         }
         
@@ -117,7 +119,7 @@ class CustomCategoriesRepository(private val context: Context) {
         val type = object : TypeToken<List<CustomCategorySong>>() {}.type
         return@withContext try {
             val list: List<CustomCategorySong> = gson.fromJson(raw, type)
-            list.filter { it.categoryId == categoryId && it.deleted == 0 }
+            list.filter { it.categoryId == categoryId && it.deleted == 0 }.distinctSongs()
         } catch (e: Exception) {
             emptyList()
         }
@@ -151,7 +153,13 @@ class CustomCategoriesRepository(private val context: Context) {
             return@withContext
         }
         
-        supabase.addSongToCategory(categoryId, songId, songType)
+        // The table has no unique constraint, so adding a song twice would store it twice.
+        remoteSongWrites.withLock {
+            val alreadyAdded = supabase.fetchSongsInCategory(categoryId).any {
+                (it["song_id"] as? Number)?.toInt() == songId && it["song_type"] == songType
+            }
+            if (!alreadyAdded) supabase.addSongToCategory(categoryId, songId, songType)
+        }
     }
 
     suspend fun removeSongFromCategory(categoryId: Int, songId: Int, songType: String) = withContext(Dispatchers.IO) {
@@ -221,7 +229,12 @@ class CustomCategoriesRepository(private val context: Context) {
             }
         }
 
-        for (song in localSongs.filter { it.deleted == 0 }) {
+        // A retry after a partly failed migration must not upload the songs that already made it.
+        val uploaded = idMap.mapValues { (localId, remoteId) ->
+            supabase.fetchSongsInCategoryOrNull(remoteId)
+                ?.let { CustomCategoryMigration.identitiesFromRemoteRows(localId, it) }
+        }
+        for (song in CustomCategoryMigration.songsToUpload(localSongs, uploaded)) {
             val remoteCatId = idMap[song.categoryId]
             if (remoteCatId != null) {
                 supabase.addSongToCategory(remoteCatId, song.songId, song.songType)
@@ -251,3 +264,13 @@ class CustomCategoriesRepository(private val context: Context) {
         }
     }
 }
+
+/** Every screen has its own repository, so the check-then-insert is serialised across all of them. */
+private val remoteSongWrites = Mutex()
+
+/**
+ * Each song once, in the original order. The category screen uses the song as its list key, and a
+ * repeated key crashes the list.
+ */
+internal fun List<CustomCategorySong>.distinctSongs(): List<CustomCategorySong> =
+    distinctBy { it.songType.lowercase() to it.songId }

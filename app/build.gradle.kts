@@ -130,7 +130,8 @@ dependencies {
     implementation(libs.androidx.browser)
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.0")
     implementation("androidx.mediarouter:mediarouter:1.8.1")
-    implementation(libs.ktor.client.android)
+    // Not ktor-client-android: its engine closes a cancelled response on the cancelling thread, which crashes.
+    implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.datastore.preferences)

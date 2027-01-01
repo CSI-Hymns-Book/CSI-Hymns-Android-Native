@@ -3,7 +3,7 @@ package com.reyzie.hymns.data
 import android.util.Log
 import com.reyzie.hymns.BuildConfig
 import io.ktor.client.*
-import io.ktor.client.engine.android.*
+import io.ktor.client.engine.okhttp.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.client.request.forms.*
@@ -14,6 +14,7 @@ import org.json.JSONObject
 import android.util.Base64
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.filter.*
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 data class JiraTicketResult(
@@ -25,10 +26,13 @@ data class JiraTicketResult(
 
 class JiraService {
 
-    private val client = HttpClient(Android) {
+    private val client = HttpClient(OkHttp) {
         engine {
-            connectTimeout = 30_000
-            socketTimeout = 30_000
+            config {
+                connectTimeout(30, TimeUnit.SECONDS)
+                readTimeout(30, TimeUnit.SECONDS)
+                writeTimeout(30, TimeUnit.SECONDS)
+            }
         }
     }
 

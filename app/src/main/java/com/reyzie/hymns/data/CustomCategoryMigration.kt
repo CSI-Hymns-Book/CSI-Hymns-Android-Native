@@ -46,6 +46,19 @@ object CustomCategoryMigration {
         }.toSet()
     }
 
+    /**
+     * The local songs still to upload. [uploaded] holds what each local folder's remote copy already
+     * has; null means it could not be read, and that folder waits for the next attempt, because
+     * uploading blindly could store its songs twice.
+     */
+    fun songsToUpload(
+        localSongs: List<CustomCategorySong>,
+        uploaded: Map<Int, Set<SongIdentity>?>
+    ): List<CustomCategorySong> = localSongs.filter { song ->
+        val alreadyThere = uploaded[song.categoryId]
+        song.deleted == 0 && alreadyThere != null && songIdentity(song) !in alreadyThere
+    }
+
     fun remainingLocal(
         localCats: List<CustomCategory>,
         localSongs: List<CustomCategorySong>,
