@@ -72,7 +72,7 @@ class JiraService {
         attempt("sync tickets") { api.sync(guestDeviceId, ticketKeys) }
     }
 
-    /** Sends a reply. Null when it did not reach Jira. */
+    /** Sends a reply. Null when the server did not confirm it. */
     suspend fun addComment(ticketKey: String, message: String, guestDeviceId: String): TicketMessage? =
         withContext(Dispatchers.IO) {
             attempt("add a comment to $ticketKey") { api.comment(guestDeviceId, ticketKey, message) }

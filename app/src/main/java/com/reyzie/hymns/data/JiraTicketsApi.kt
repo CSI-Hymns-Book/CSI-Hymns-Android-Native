@@ -21,6 +21,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.net.SocketTimeoutException
 
 /** A refusal from the server. [message] is written for the person using the app. */
 class JiraTicketsException(message: String) : Exception(message)
@@ -130,10 +131,17 @@ class JiraTicketsApi(
     }
 
     private suspend fun post(token: String?, content: HttpRequestBuilder.() -> Unit): Pair<Int, String> {
-        val response = client.post("${supabaseUrl.trimEnd('/')}/functions/v1/jira-tickets") {
-            header("apikey", anonKey)
-            if (token != null) header(HttpHeaders.Authorization, "Bearer $token")
-            content()
+        val response = try {
+            client.post("${supabaseUrl.trimEnd('/')}/functions/v1/jira-tickets") {
+                header("apikey", anonKey)
+                if (token != null) header(HttpHeaders.Authorization, "Bearer $token")
+                content()
+            }
+        } catch (e: SocketTimeoutException) {
+            // Jira may have stored it already, and sending it again would store it twice.
+            throw JiraTicketsException(
+                "No answer came back in time. It may still have been received, so please wait before sending it again."
+            )
         }
         return response.status.value to response.bodyAsText()
     }

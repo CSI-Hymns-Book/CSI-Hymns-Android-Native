@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -14,6 +15,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.ServerSocket
+import java.util.concurrent.TimeUnit
 
 class JiraTicketsApiTest {
 
@@ -96,6 +99,16 @@ class JiraTicketsApiTest {
         val broken = HttpStatusCode.BadGateway to "<html>"
         val error = assertThrows(JiraTicketsException::class.java) { runBlocking { api(broken).report() } }
         assertTrue(error.message!!.startsWith("Reporting is not available"))
+    }
+
+    @Test
+    fun `no answer in time warns that the report may have been received`() {
+        ServerSocket(0).use { silent ->
+            val client = HttpClient(OkHttp) { engine { config { readTimeout(200, TimeUnit.MILLISECONDS) } } }
+            val api = JiraTicketsApi(client, "http://127.0.0.1:${silent.localPort}", "public-key", { null }, { null })
+            val error = assertThrows(JiraTicketsException::class.java) { runBlocking { api.report() } }
+            assertTrue(error.message!!.contains("may still have been received"))
+        }
     }
 
     @Test

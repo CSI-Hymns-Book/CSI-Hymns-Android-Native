@@ -136,12 +136,15 @@ fun TicketsScreen(
                     }
                 },
                 actions = {
-                    if (activeChatTicket != null) {
+                    val chatTicket = activeChatTicket
+                    if (chatTicket != null) {
                         IconButton(onClick = {
                             scope.launch {
                                 isMessagesLoading = true
-                                repository.syncTicket(activeChatTicket!!.ticketKey)
-                                messages = repository.getTicketMessages(activeChatTicket!!.ticketKey)
+                                repository.syncTicket(chatTicket.ticketKey)
+                                val refreshed = repository.getTicketMessages(chatTicket.ticketKey)
+                                // Another chat may be open by now.
+                                if (activeChatTicket == chatTicket) messages = refreshed
                                 isMessagesLoading = false
                             }
                         }) {
@@ -149,7 +152,7 @@ fun TicketsScreen(
                         }
                         IconButton(onClick = {
                             HapticFeedbackManager.smoothClick(context)
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(activeChatTicket!!.ticketUrl))
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(chatTicket.ticketUrl))
                             context.startActivity(intent)
                         }) {
                             Icon(Icons.Default.OpenInNew, contentDescription = "View in Jira")
@@ -163,10 +166,11 @@ fun TicketsScreen(
             )
         }
     ) { padding ->
-        if (activeChatTicket != null) {
+        val chatTicket = activeChatTicket
+        if (chatTicket != null) {
             Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                 TicketChatPane(
-                    ticket = activeChatTicket!!,
+                    ticket = chatTicket,
                     messages = messages,
                     isLoading = isMessagesLoading,
                     replyText = replyText,
@@ -174,14 +178,15 @@ fun TicketsScreen(
                     onSendMessage = {
                         scope.launch {
                             val sent = repository.sendTicketMessage(
-                                activeChatTicket!!.ticketKey,
+                                chatTicket.ticketKey,
                                 replyText
                             )
                             if (sent != null) {
-                                messages = messages + sent
+                                // Another chat may be open by now.
+                                if (activeChatTicket == chatTicket) messages = messages + sent
                                 replyText = ""
                             } else {
-                                Toast.makeText(context, "Your reply was not sent. Please try again later.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "Your reply may not have been sent. Refresh the chat before sending it again.", Toast.LENGTH_LONG).show()
                             }
                         }
                     }

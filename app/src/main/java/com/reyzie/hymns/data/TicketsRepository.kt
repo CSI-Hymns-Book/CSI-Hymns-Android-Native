@@ -114,7 +114,7 @@ class TicketsRepository(private val context: Context) {
 
     suspend fun syncTicket(ticketKey: String) = jiraService.syncTickets(listOf(ticketKey), getDeviceId())
 
-    /** The server posts the reply to Jira and stores it, so a null means it was not sent. */
+    /** The server posts the reply to Jira and stores it, so a null means that is not confirmed. */
     suspend fun sendTicketMessage(ticketKey: String, message: String): TicketMessage? =
         jiraService.addComment(ticketKey, message, getDeviceId())
 
