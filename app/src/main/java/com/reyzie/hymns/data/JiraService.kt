@@ -4,10 +4,11 @@ import android.util.Log
 import com.reyzie.hymns.BuildConfig
 import io.github.jan.supabase.auth.auth
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.android.Android
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
 data class JiraTicketResult(
     val success: Boolean,
@@ -101,10 +102,13 @@ class JiraService {
 
         // Shared, because screens create a JiraService each time they open.
         val httpClient by lazy {
-            HttpClient(Android) {
+            HttpClient(OkHttp) {
                 engine {
-                    connectTimeout = 30_000
-                    socketTimeout = 90_000 // the server answers an upload only after Jira has stored it
+                    config {
+                        connectTimeout(30, TimeUnit.SECONDS)
+                        readTimeout(90, TimeUnit.SECONDS) // the server answers an upload only after Jira has stored it
+                        writeTimeout(90, TimeUnit.SECONDS)
+                    }
                 }
             }
         }
