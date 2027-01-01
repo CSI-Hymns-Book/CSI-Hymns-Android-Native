@@ -218,6 +218,7 @@ app/src/main/assets/
 ├── changelog.json           # In-app release history
 └── content/                 # Bundled hymns, keerthane, M.T. hymns, order-of-service seed data
 
+supabase/functions/          # Edge Function for Jira tickets (holds the Jira token)
 ci/                          # Jenkins helpers (version, changelog, Slack/Telegram notify)
 fastlane/                    # Google Play upload lane
 Jenkinsfile                  # Release APK + AAB pipeline
@@ -254,12 +255,6 @@ SUPABASE_ANON_KEY=your-anon-key
 POSTHOG_API_KEY=
 POSTHOG_HOST=https://us.i.posthog.com
 
-# Jira (optional — lyric correction tickets)
-JIRA_URL=https://your-domain.atlassian.net
-JIRA_EMAIL=you@example.com
-JIRA_API_TOKEN=
-JIRA_PROJECT_KEY=CSI
-
 # Adyen (optional — donations; defaults to TEST placeholders)
 ADYEN_CLIENT_KEY=
 ADYEN_ENVIRONMENT=TEST
@@ -271,6 +266,8 @@ For Google / OAuth sign-in, register these redirect URIs in the Supabase Auth da
 
 - `com.reyzie.hymns://callback`
 - `io.supabase.flutter://callback` (legacy Flutter scheme, still accepted)
+
+Lyric tickets go through the `jira-tickets` Supabase Edge Function, which holds the Jira token. See [supabase/functions/jira-tickets](supabase/functions/jira-tickets/README.md).
 
 > Never commit `local.properties`, `keystore.properties`, or real credentials. Keys are injected at build time via `BuildConfig`.
 

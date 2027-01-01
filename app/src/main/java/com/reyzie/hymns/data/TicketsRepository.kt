@@ -4,7 +4,6 @@ import android.content.Context
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.filter.*
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -75,15 +74,10 @@ class TicketsRepository(private val context: Context) {
             val tickets = getMyTickets()
             val active = tickets
                 .filter { ticket ->
-                    !isResolvedStatus(ticket.jiraStatus) &&
-                        !(ticket.jiraStatus == "Email Sent" && ticket.ticketKey.startsWith("PENDING-"))
+                    !isResolvedStatus(ticket.jiraStatus) && !ticket.ticketKey.startsWith("PENDING-")
                 }
                 .take(maxTickets)
-            for (ticket in active) {
-                jiraService.syncTicketStatus(ticket.ticketKey)
-                jiraService.syncTicketComments(ticket.id, ticket.ticketKey)
-                delay(250)
-            }
+            jiraService.syncTickets(active.map { it.ticketKey }, getDeviceId())
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -118,31 +112,11 @@ class TicketsRepository(private val context: Context) {
         }
     }
 
-    suspend fun syncTicketComments(ticketId: String, ticketKey: String) = withContext(Dispatchers.IO) {
-        jiraService.syncTicketComments(ticketId, ticketKey)
-    }
+    suspend fun syncTicket(ticketKey: String) = jiraService.syncTickets(listOf(ticketKey), getDeviceId())
 
-    suspend fun sendTicketMessage(ticketId: String, ticketKey: String, message: String): TicketMessage? = withContext(Dispatchers.IO) {
-        try {
-            // Also post the comment directly to the main Jira ticket
-            jiraService.addComment(ticketKey, message)
-
-            val msg = TicketMessage(
-                ticketId = ticketId,
-                ticketKey = ticketKey,
-                sender = "user",
-                message = message
-            )
-            supabase.client.from("ticket_messages")
-                .insert(msg) {
-                    select()
-                }
-                .decodeSingle<TicketMessage>()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
-    }
+    /** The server posts the reply to Jira and stores it, so a null means it was not sent. */
+    suspend fun sendTicketMessage(ticketKey: String, message: String): TicketMessage? =
+        jiraService.addComment(ticketKey, message, getDeviceId())
 
     suspend fun checkForNewReplies(lastChecked: String): List<TicketMessage> = withContext(Dispatchers.IO) {
         try {

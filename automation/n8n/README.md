@@ -105,4 +105,5 @@ differences found, the percentage of identical letters, the page photo links and
   a ticket on their own, and one-for-one letter substitutions go to a draft PR; everything else is listed for a person.
 - Only the Hymns book has page photos so far. The other books go to human review until their pages are added and indexed.
 - Builds up to 5.2.0 report M.T. hymns as `Hymn`; the workflow tells them apart by the song title in the ticket.
-- The Jira API token is still compiled into the app.
+- Android builds up to 6.1.4 and the iOS app have the Jira API token compiled in. Newer Android builds use the
+  `jira-tickets` Edge Function (`supabase/functions/jira-tickets`), which creates tickets in the same format.

@@ -39,11 +39,6 @@ android {
         buildConfigField("String", "POSTHOG_API_KEY", "\"${properties.getProperty("POSTHOG_API_KEY", "")}\"")
         buildConfigField("String", "POSTHOG_HOST", "\"${properties.getProperty("POSTHOG_HOST", "https://us.i.posthog.com")}\"")
         
-        buildConfigField("String", "JIRA_URL", "\"${properties.getProperty("JIRA_URL", "")}\"")
-        buildConfigField("String", "JIRA_EMAIL", "\"${properties.getProperty("JIRA_EMAIL", "")}\"")
-        buildConfigField("String", "JIRA_API_TOKEN", "\"${properties.getProperty("JIRA_API_TOKEN", "")}\"")
-        buildConfigField("String", "JIRA_PROJECT_KEY", "\"${properties.getProperty("JIRA_PROJECT_KEY", "")}\"")
-        
         buildConfigField("String", "ADYEN_CLIENT_KEY", "\"${properties.getProperty("ADYEN_CLIENT_KEY", "test_CLIENTKEY_EXAMPLE")}\"")
         buildConfigField("String", "ADYEN_ENVIRONMENT", "\"${properties.getProperty("ADYEN_ENVIRONMENT", "TEST")}\"")
     }
@@ -142,6 +137,7 @@ dependencies {
     implementation(libs.zxing.core) // draws the carol share QR codes
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
+    testImplementation(libs.ktor.client.mock)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

@@ -521,61 +521,6 @@ No profile picture is stored.
         }
     }
 
-    suspend fun createJiraTicket(
-        ticketKey: String,
-        ticketUrl: String,
-        songType: String,
-        songNumber: Int,
-        songTitle: String,
-        description: String?,
-        appVersion: String,
-        userId: String?,
-        deviceId: String? = null
-    ) = withContext(Dispatchers.IO) {
-        try {
-            val payload = buildJsonObject {
-                put("ticket_key", ticketKey)
-                put("ticket_url", ticketUrl)
-                put("song_type", songType)
-                put("song_number", songNumber)
-                put("song_title", songTitle)
-                if (description != null) {
-                    put("description", description)
-                }
-                put("app_version", appVersion)
-                if (userId != null) {
-                    put("user_id", userId)
-                } else if (deviceId != null) {
-                    put("device_id", deviceId)
-                }
-            }
-            client.from("jira_tickets").insert(payload)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    suspend fun updateJiraTicketStatus(
-        ticketKey: String,
-        statusName: String,
-        statusId: String?
-    ) = withContext(Dispatchers.IO) {
-        try {
-            val update = buildJsonObject {
-                put("jira_status", statusName)
-                put("updated_at", java.time.Instant.now().toString())
-                if (statusId != null) {
-                    put("jira_status_id", statusId)
-                }
-            }
-            client.from("jira_tickets").update(update) {
-                filter { eq("ticket_key", ticketKey) }
-            }
-        } catch (e: Exception) {
-            Log.e("SupabaseService", "Error updating ticket status for $ticketKey", e)
-        }
-    }
-
     suspend fun getEnabledPaymentGateways(): List<PaymentGatewayRow> = withContext(Dispatchers.IO) {
         try {
             if (!isInitialized) return@withContext emptyList()

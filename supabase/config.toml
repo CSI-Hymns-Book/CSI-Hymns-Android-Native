@@ -1,0 +1,6 @@
+project_id = "csi-hymns"
+
+[functions.jira-tickets]
+# The gateway check only understands the legacy JWT keys, which Supabase is retiring. The function
+# checks the signed-in user itself and treats everyone else as a rate-limited guest.
+verify_jwt = false

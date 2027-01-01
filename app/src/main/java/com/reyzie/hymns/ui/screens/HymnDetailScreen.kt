@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.first
 import kotlin.math.sin
 import android.widget.Toast
 import com.reyzie.hymns.data.JiraService
+import com.reyzie.hymns.data.JiraTicketsApi
 import com.reyzie.hymns.data.LyricsTicketType
 import com.reyzie.hymns.data.TicketsRepository
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1904,7 +1905,8 @@ fun ExpressiveAudioPlayer(
                                 val uploadSuccess = jiraService.uploadAttachment(
                                     ticketKey = ticketResult.ticketKey,
                                     fileBytes = bytes,
-                                    fileName = name
+                                    fileName = name,
+                                    guestDeviceId = ticketsRepository.getDeviceIdForGuest()
                                 )
                                 if (uploadSuccess) {
                                     Toast.makeText(context, "Thank you! Audio contribution ticket ${ticketResult.ticketKey} submitted.", Toast.LENGTH_LONG).show()
@@ -2094,10 +2096,7 @@ fun AudioContributionDialog(
     ) { uri ->
         if (uri != null) {
             val name = getFileName(context, uri)
-            val ext = name.substringAfterLast('.', "").lowercase()
-            val isValid = ext == "mid" || ext == "midi" || ext == "mp3" || ext == "ogg" || ext == "wav" || ext == "m4a" || ext == "aac" || ext == "flac" || context.contentResolver.getType(uri)?.startsWith("audio/") == true
-            
-            if (isValid) {
+            if (JiraTicketsApi.isAcceptedAudioFile(name)) {
                 selectedFileUri = uri
                 selectedFileName = name
             } else {
@@ -2155,7 +2154,9 @@ fun AudioContributionDialog(
                     try {
                         val inputStream = context.contentResolver.openInputStream(uri)
                         val bytes = inputStream?.readBytes()
-                        if (bytes != null) {
+                        if (bytes != null && bytes.size > JiraTicketsApi.MAX_ATTACHMENT_BYTES) {
+                            Toast.makeText(context, "Please choose a file smaller than 20 MB", Toast.LENGTH_LONG).show()
+                        } else if (bytes != null) {
                             onSubmit(name, bytes)
                         } else {
                             Toast.makeText(context, "Could not read file data", Toast.LENGTH_SHORT).show()

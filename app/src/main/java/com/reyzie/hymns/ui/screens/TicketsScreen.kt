@@ -2,6 +2,7 @@ package com.reyzie.hymns.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,7 +84,7 @@ fun TicketsScreen(
         val ticket = activeChatTicket
         if (ticket != null) {
             isMessagesLoading = true
-            repository.syncTicketComments(ticket.id, ticket.ticketKey)
+            repository.syncTicket(ticket.ticketKey)
             messages = repository.getTicketMessages(ticket.ticketKey)
             isMessagesLoading = false
         }
@@ -139,7 +140,7 @@ fun TicketsScreen(
                         IconButton(onClick = {
                             scope.launch {
                                 isMessagesLoading = true
-                                repository.syncTicketComments(activeChatTicket!!.id, activeChatTicket!!.ticketKey)
+                                repository.syncTicket(activeChatTicket!!.ticketKey)
                                 messages = repository.getTicketMessages(activeChatTicket!!.ticketKey)
                                 isMessagesLoading = false
                             }
@@ -173,13 +174,14 @@ fun TicketsScreen(
                     onSendMessage = {
                         scope.launch {
                             val sent = repository.sendTicketMessage(
-                                activeChatTicket!!.id,
                                 activeChatTicket!!.ticketKey,
                                 replyText
                             )
                             if (sent != null) {
                                 messages = messages + sent
                                 replyText = ""
+                            } else {
+                                Toast.makeText(context, "Your reply was not sent. Please try again later.", Toast.LENGTH_LONG).show()
                             }
                         }
                     }

@@ -14,7 +14,6 @@ data class ResolvedTicketAckItem(
 class TicketAcknowledgementService(context: Context) {
     private val prefs = context.getSharedPreferences("hymns_prefs", Context.MODE_PRIVATE)
     private val ticketsRepository = TicketsRepository(context)
-    private val jiraService = JiraService()
 
     companion object {
         private const val ACK_STORAGE_KEY = "acknowledged_resolved_ticket_keys_v1"
