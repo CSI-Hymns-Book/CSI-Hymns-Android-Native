@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +41,8 @@ import com.reyzie.hymns.ui.widgets.StandardButtonGroup
 import com.reyzie.hymns.utils.HapticFeedbackManager
 import io.github.jan.supabase.auth.status.SessionStatus
 import com.reyzie.hymns.data.CacheCleaner
+
+private const val DEVELOPER_BOOKING_URL = "https://bookings.itsreynold.website/"
 
 @Composable
 fun SettingsScreen(
@@ -436,6 +439,7 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
             )
+            DeveloperLink(modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(modifier = Modifier.height(48.dp))
         }
     }
@@ -656,6 +660,24 @@ fun SettingsActionTile(
         modifier = clickableModifier,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
+}
+
+@Composable
+private fun DeveloperLink(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    TextButton(
+        modifier = modifier,
+        onClick = {
+            HapticFeedbackManager.smoothClick(context)
+            // openUri throws when the phone has no app that can open web links
+            runCatching { uriHandler.openUri(DEVELOPER_BOOKING_URL) }.onFailure {
+                android.widget.Toast.makeText(context, "Couldn't open the link", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+    ) {
+        Text("Made by Reynold. Need an app?", style = MaterialTheme.typography.labelMedium)
+    }
 }
 
 // Legacy aliases for any external references
